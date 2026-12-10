@@ -80,6 +80,26 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "psi_suite_test",
+    srcs = ["psi_suite_test.cpp"],
+    linkopts = PSI_LINKOPTS,
+    deps = [
+        ":commutative_cipher",
+        ":psi_client",
+        ":psi_match",
+        ":psi_server",
+        "//private_join_and_compute/crypto:bn_util",
+        "//private_join_and_compute/crypto:ec_util",
+        "//private_set_intersection/cpp/util:status_matchers",
+        "//private_set_intersection/proto:psi_cc_proto",
+        "@abseil-cpp//absl/strings",
+        "@boringssl//:crypto",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Parallel per-element EC transforms used by the native (non-WASM) builds. The
 # threaded code is compiled only when PSI_ENABLE_THREADS is defined (the native
 # prebuild build passes --copt=-DPSI_ENABLE_THREADS); under emscripten the
