@@ -111,6 +111,37 @@ wasm_cc_binary(
     cc_target = ":wasm_worker.js",
 )
 
+# Bench only, never shipped: the node module with linear memory grown in
+# 64 KiB steps rather than geometrically (up to 96 MiB at once), so the memory
+# after one call bounds what that call needed to within one step.
+# scripts/curve-bench.mjs measures per-element growth with it.
+cc_binary(
+    name = "wasm_node_linear_step.js",
+    srcs = [
+        "client.cpp",
+        "data_structure.cpp",
+        "package.cpp",
+        "server.cpp",
+        "utils.h",
+    ],
+    linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + NODE_LINKOPTS + [
+        "-s MEMORY_GROWTH_LINEAR_STEP=65536",
+    ],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//private_set_intersection/cpp:commutative_cipher",
+        "//private_set_intersection/cpp:package",
+        "//private_set_intersection/cpp:psi_client",
+        "//private_set_intersection/cpp:psi_match",
+        "//private_set_intersection/cpp:psi_server",
+    ],
+)
+
+wasm_cc_binary(
+    name = "psi_wasm_node_linear_step.js",
+    cc_target = ":wasm_node_linear_step.js",
+)
+
 # Benchmark
 cc_binary(
     name = "benchmark_wasm.js",
