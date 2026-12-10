@@ -31,23 +31,10 @@
 #include <utility>
 
 #include "absl/status/statusor.h"
-#include "openssl/mem.h"
-#include "openssl/obj_mac.h"
 #include "private_set_intersection/cpp/progress.h"
 
 namespace private_set_intersection {
 namespace {
-
-using ::private_join_and_compute::ECCommutativeCipher;
-
-// PSI always uses NIST P-256 with SHA-256 (see psi_client.cpp / psi_server.cpp,
-// which construct their ciphers with exactly these parameters). A shard cipher
-// must be built the same way to reproduce the same ciphertext bytes.
-absl::StatusOr<std::unique_ptr<ECCommutativeCipher>> CloneCipher(
-    const std::string& key_bytes) {
-  return ECCommutativeCipher::CreateFromKey(
-      NID_X9_62_prime256v1, key_bytes, ECCommutativeCipher::HashType::SHA256);
-}
 
 // Below kMinInputsForThreads inputs the thread spawn + per-shard key setup
 // costs outweigh the parallel speedup, so run single-threaded. Otherwise cap
@@ -66,13 +53,13 @@ std::size_t ChooseThreadCount(std::size_t n) {
 }
 
 using ElementOp = std::function<absl::StatusOr<std::string>(
-    ECCommutativeCipher*, const std::string&)>;
+    CommutativeCipher*, const std::string&)>;
 
 // Applies `op` to every input using `primary` for the first shard and a
-// freshly-built cipher for each additional shard, writing results by absolute
+// clone of it for each additional shard, writing results by absolute
 // index. Publishes the running processed count to `progress` (the caller has
 // already reset it to 0). Returns the first shard error, if any.
-absl::Status TransformElements(ECCommutativeCipher* primary,
+absl::Status TransformElements(CommutativeCipher* primary,
                                absl::Span<const std::string> inputs,
                                const ElementOp& op, int32_t* progress,
                                std::vector<std::string>* outputs) {
@@ -92,21 +79,19 @@ absl::Status TransformElements(ECCommutativeCipher* primary,
     return absl::OkStatus();
   }
 
+  // Shards other than 0 must not touch `primary`'s scratch state, so each gets
+  // its own clone, made here on the calling thread before any shard runs.
+  // Clone() zeroes its transport copy of the key; each clone still holds its
+  // own key copy, which the upstream EC cipher does not cleanse on destruction.
+  std::vector<std::unique_ptr<CommutativeCipher>> clones(num_threads);
+  for (std::size_t t = 1; t < num_threads; ++t) {
+    absl::StatusOr<std::unique_ptr<CommutativeCipher>> clone = primary->Clone();
+    if (!clone.ok()) return clone.status();
+    clones[t] = *std::move(clone);
+  }
+
   // Contiguous shards. Distinct index ranges write to distinct vector elements,
   // so there is no data race on `outputs` (it is pre-sized, never reallocated).
-  std::string key = primary->GetPrivateKeyBytes();
-  // Zero this transport copy of the private key when the parallel section exits
-  // (every return path below is covered, after the threads are joined). This is
-  // incremental, not complete: each per-shard clone cipher holds its own key
-  // copy, so threading adds num_threads-1 copies over the single-threaded
-  // baseline, and neither those nor the primary cipher's copy is cleansed here
-  // because the upstream ECCommutativeCipher does not cleanse its own key on
-  // destruction. Eliminating the residual plaintext-key copies is an upstream
-  // change that would also cover the single-threaded and WASM builds.
-  struct KeyWiper {
-    std::string& key;
-    ~KeyWiper() { OPENSSL_cleanse(key.data(), key.size()); }
-  } key_wiper{key};
   std::vector<std::pair<std::size_t, std::size_t>> ranges(num_threads);
   const std::size_t base = n / num_threads;
   const std::size_t remainder = n % num_threads;
@@ -124,19 +109,7 @@ absl::Status TransformElements(ECCommutativeCipher* primary,
     // into a shard error: escaping a worker thread it would std::terminate, and
     // escaping the calling thread it would unwind past the join below.
     try {
-      ECCommutativeCipher* cipher = primary;
-      std::unique_ptr<ECCommutativeCipher> owned;
-      if (t != 0) {
-        // Shards other than 0 must not touch `primary`'s scratch context.
-        absl::StatusOr<std::unique_ptr<ECCommutativeCipher>> clone =
-            CloneCipher(key);
-        if (!clone.ok()) {
-          shard_status[t] = clone.status();
-          return;
-        }
-        owned = *std::move(clone);
-        cipher = owned.get();
-      }
+      CommutativeCipher* cipher = t == 0 ? primary : clones[t].get();
       // Each shard batches its own contribution into the shared progress slot.
       ProgressCounter counter(progress);
       for (std::size_t i = ranges[t].first; i < ranges[t].second; ++i) {
@@ -182,37 +155,37 @@ absl::Status TransformElements(ECCommutativeCipher* primary,
 
 }  // namespace
 
-absl::Status EncryptElements(ECCommutativeCipher* primary,
+absl::Status EncryptElements(CommutativeCipher* primary,
                              absl::Span<const std::string> inputs,
                              std::vector<std::string>* outputs,
                              int32_t* progress) {
   return TransformElements(
       primary, inputs,
-      [](ECCommutativeCipher* cipher, const std::string& input) {
+      [](CommutativeCipher* cipher, const std::string& input) {
         return cipher->Encrypt(input);
       },
       progress, outputs);
 }
 
-absl::Status ReEncryptElements(ECCommutativeCipher* primary,
+absl::Status ReEncryptElements(CommutativeCipher* primary,
                                absl::Span<const std::string> inputs,
                                std::vector<std::string>* outputs,
                                int32_t* progress) {
   return TransformElements(
       primary, inputs,
-      [](ECCommutativeCipher* cipher, const std::string& input) {
+      [](CommutativeCipher* cipher, const std::string& input) {
         return cipher->ReEncrypt(input);
       },
       progress, outputs);
 }
 
-absl::Status DecryptElements(ECCommutativeCipher* primary,
+absl::Status DecryptElements(CommutativeCipher* primary,
                              absl::Span<const std::string> inputs,
                              std::vector<std::string>* outputs,
                              int32_t* progress) {
   return TransformElements(
       primary, inputs,
-      [](ECCommutativeCipher* cipher, const std::string& input) {
+      [](CommutativeCipher* cipher, const std::string& input) {
         return cipher->Decrypt(input);
       },
       progress, outputs);

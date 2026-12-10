@@ -26,7 +26,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
-#include "private_join_and_compute/crypto/ec_commutative_cipher.h"
+#include "private_set_intersection/cpp/commutative_cipher.h"
 
 namespace private_set_intersection {
 
@@ -67,7 +67,7 @@ struct PsiMatchResult {
 // Only the shape the library itself emits is accepted. The setup is exactly
 // one `raw` field holding only `encrypted_elements` entries; the response
 // holds only `encrypted_elements` entries. Any other field, an entry longer
-// than kMaxElementBytes, an entry that runs past the end of its message, a
+// than max_element_bytes(), an entry that runs past the end of its message, a
 // byte after the setup's `raw` field, or a setup whose elements are not
 // strictly ascending by unsigned bytes is refused with INVALID_ARGUMENT.
 // Calls out of order are refused with FAILED_PRECONDITION. After any refusal
@@ -76,8 +76,8 @@ struct PsiMatchResult {
 // Not thread-safe; one caller drives an instance.
 class PsiMatch {
  public:
-  // The longest element accepted, setup or response: a P-256 point in
-  // compressed form, the only encoding the cipher emits.
+  // The longest element a P-256 match accepts, setup or response: a P-256
+  // point in compressed form, the only encoding that cipher emits.
   static constexpr std::size_t kMaxElementBytes = 33;
 
   PsiMatch() = delete;
@@ -85,10 +85,19 @@ class PsiMatch {
   PsiMatch& operator=(const PsiMatch&) = delete;
   ~PsiMatch();
 
-  // A match decrypting with the client private key `key_bytes`. Only an
+  // A match decrypting with the P-256 client private key `key_bytes`. Only an
   // identifier-revealing match (`reveal_intersection`) records the pairs.
   static absl::StatusOr<std::unique_ptr<PsiMatch>> Create(
       const std::string& key_bytes, bool reveal_intersection);
+
+  // A match decrypting with `cipher`, accepting elements of at most
+  // `max_element_bytes` (1 to 255).
+  static absl::StatusOr<std::unique_ptr<PsiMatch>> Create(
+      std::unique_ptr<CommutativeCipher> cipher, std::size_t max_element_bytes,
+      bool reveal_intersection);
+
+  // The longest element accepted, setup or response.
+  std::size_t max_element_bytes() const { return max_element_bytes_; }
 
   // Appends the next window of the serialized setup.
   absl::Status AddSetupBytes(absl::string_view bytes);
@@ -118,6 +127,7 @@ class PsiMatch {
   // into windows at any byte, handing each whole entry to a callback.
   class EntryReader {
    public:
+    explicit EntryReader(std::size_t max_bytes) : max_bytes_(max_bytes) {}
     // Consumes all of `bytes`, calling `on_entry(absl::string_view)` for each
     // entry it completes. Stops at the first refusal.
     template <typename OnEntry>
@@ -127,6 +137,7 @@ class PsiMatch {
 
    private:
     enum class State { kTag, kLength, kBody };
+    const std::size_t max_bytes_;
     State state_ = State::kTag;
     uint32_t length_ = 0;
     int length_bytes_ = 0;
@@ -136,9 +147,8 @@ class PsiMatch {
   enum class Phase { kSetup, kMatching, kFinished };
   enum class SetupFrame { kTag, kLength, kBody, kDone };
 
-  PsiMatch(
-      std::unique_ptr<::private_join_and_compute::ECCommutativeCipher> cipher,
-      bool reveal_intersection);
+  PsiMatch(std::unique_ptr<CommutativeCipher> cipher,
+           std::size_t max_element_bytes, bool reveal_intersection);
 
   absl::Status Fail(absl::Status status);
   absl::Status AddSetupElement(absl::string_view element);
@@ -147,7 +157,11 @@ class PsiMatch {
   int64_t FindInSetup(absl::string_view element) const;
   absl::string_view SetupElement(std::size_t index) const;
 
-  std::unique_ptr<::private_join_and_compute::ECCommutativeCipher> cipher_;
+  std::unique_ptr<CommutativeCipher> cipher_;
+  // The longest element accepted, and a setup slot's size: a length byte, then
+  // up to max_element_bytes_ of the element.
+  const std::size_t max_element_bytes_;
+  const std::size_t slot_bytes_;
   const bool reveal_intersection_;
   Phase phase_ = Phase::kSetup;
   absl::Status failure_;

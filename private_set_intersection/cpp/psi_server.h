@@ -24,7 +24,7 @@
 
 #include "absl/status/statusor.h"
 #include "absl/types/span.h"
-#include "private_join_and_compute/crypto/ec_commutative_cipher.h"
+#include "private_set_intersection/cpp/commutative_cipher.h"
 #include "private_set_intersection/cpp/datastructure/datastructure.h"
 #include "private_set_intersection/proto/psi.pb.h"
 
@@ -40,11 +40,12 @@ class PsiServer {
 
   // Creates and returns a new server instance with a fresh private key. If
   // `reveal_intersection` indicates whether the client should learn the
-  // intersection or only its size.
+  // intersection or only its size. `suite` picks the group and hash-to-group;
+  // the client must use the same one.
   //
   // Returns INTERNAL if any OpenSSL crypto operations fail.
   static StatusOr<std::unique_ptr<PsiServer>> CreateWithNewKey(
-      bool reveal_intersection);
+      bool reveal_intersection, CipherSuite suite = CipherSuite::kP256Sha256);
 
   // Creates and returns a new server instance with the provided private key. If
   // `reveal_intersection` indicates whether the client should learn the
@@ -57,7 +58,8 @@ class PsiServer {
   //
   // Returns INTERNAL if any OpenSSL crypto operations fail.
   static StatusOr<std::unique_ptr<PsiServer>> CreateFromKey(
-      const std::string& key_bytes, bool reveal_intersection);
+      const std::string& key_bytes, bool reveal_intersection,
+      CipherSuite suite = CipherSuite::kP256Sha256);
 
   // Creates a setup message from the server's dataset to be sent to the client.
   // The setup message is a set containing `H(x)^s` for each element `x` in
@@ -113,17 +115,16 @@ class PsiServer {
       const psi_proto::Request& client_request,
       int32_t* progress = nullptr) const;
 
-  // Returns this instance's private key. This key should only be used to create
-  // other server instances. DO NOT SEND THIS KEY TO ANY OTHER PARTY!
+  // Returns this instance's private key, KeyBytes(suite) bytes. This key should
+  // only be used to create other server instances. DO NOT SEND THIS KEY TO ANY
+  // OTHER PARTY!
   std::string GetPrivateKeyBytes() const;
 
  private:
-  explicit PsiServer(
-      std::unique_ptr<::private_join_and_compute::ECCommutativeCipher>
-          ec_cipher,
-      bool reveal_intersection);
+  explicit PsiServer(std::unique_ptr<CommutativeCipher> ec_cipher,
+                     bool reveal_intersection);
 
-  std::unique_ptr<::private_join_and_compute::ECCommutativeCipher> ec_cipher_;
+  std::unique_ptr<CommutativeCipher> ec_cipher_;
   bool reveal_intersection;
 };
 

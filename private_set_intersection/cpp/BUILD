@@ -63,6 +63,23 @@ cc_test(
     ],
 )
 
+# The cipher interface the PSI classes mask elements with, and the suites
+# (group and hash-to-group) it is built for.
+cc_library(
+    name = "commutative_cipher",
+    srcs = ["commutative_cipher.cpp"],
+    hdrs = ["commutative_cipher.h"],
+    deps = [
+        "//private_join_and_compute/crypto:ec_commutative_cipher",
+        "//private_join_and_compute/util:status_includes",
+        "@abseil-cpp//absl/memory",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@boringssl//:crypto",
+    ],
+)
+
 # Parallel per-element EC transforms used by the native (non-WASM) builds. The
 # threaded code is compiled only when PSI_ENABLE_THREADS is defined (the native
 # prebuild build passes --copt=-DPSI_ENABLE_THREADS); under emscripten the
@@ -78,7 +95,7 @@ cc_library(
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/types:span",
         "@boringssl//:crypto",
-        "//private_join_and_compute/crypto:ec_commutative_cipher",
+        ":commutative_cipher",
     ],
 )
 
@@ -94,7 +111,7 @@ cc_library(
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
         "@boringssl//:crypto",
-        "//private_join_and_compute/crypto:ec_commutative_cipher",
+        ":commutative_cipher",
     ],
 )
 
@@ -133,7 +150,7 @@ cc_library(
         "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/types:span",
         "@boringssl//:crypto",
-        "//private_join_and_compute/crypto:ec_commutative_cipher",
+        ":commutative_cipher",
     ],
 )
 
@@ -172,7 +189,7 @@ cc_library(
         "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/types:span",
         "@boringssl//:crypto",
-        "//private_join_and_compute/crypto:ec_commutative_cipher",
+        ":commutative_cipher",
     ],
 )
 

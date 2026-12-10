@@ -24,15 +24,12 @@
 
 #include "absl/memory/memory.h"
 #include "absl/strings/str_cat.h"
-#include "openssl/obj_mac.h"
 #include "private_set_intersection/cpp/parallel_ec.h"
 #include "private_set_intersection/cpp/progress.h"
 
 namespace private_set_intersection {
 
 namespace {
-
-using ::private_join_and_compute::ECCommutativeCipher;
 
 // The tag byte of field 1 with wire type 2 (length-delimited): `raw` in
 // ServerSetup, `encrypted_elements` in RawInfo and in Response.
@@ -41,8 +38,9 @@ constexpr uint8_t kField1LengthDelimited = 0x0A;
 // A varint holding a uint32 takes at most five bytes.
 constexpr int kMaxVarint32Bytes = 5;
 
-// A setup slot: the element's length, then up to kMaxElementBytes of it.
-constexpr std::size_t kSlotBytes = 1 + PsiMatch::kMaxElementBytes;
+// The longest element a setup slot's length byte can hold.
+constexpr std::size_t kMaxSlotElementBytes = 255;
+
 constexpr std::size_t kBlockSlotsLog2 = 16;
 constexpr std::size_t kBlockSlots = std::size_t{1} << kBlockSlotsLog2;
 
@@ -105,10 +103,10 @@ absl::Status PsiMatch::EntryReader::Feed(absl::string_view bytes,
         if (!done.ok()) return done.status();
         ++at;
         if (!*done) break;
-        if (length_ > kMaxElementBytes) {
+        if (length_ > max_bytes_) {
           return absl::InvalidArgumentError(
               absl::StrCat("element of ", length_, " bytes is longer than the ",
-                           kMaxElementBytes, "-byte maximum"));
+                           max_bytes_, "-byte maximum"));
         }
         body_.clear();
         state_ = State::kBody;
@@ -145,19 +143,37 @@ absl::Status PsiMatch::EntryReader::Feed(absl::string_view bytes,
   return absl::OkStatus();
 }
 
-PsiMatch::PsiMatch(std::unique_ptr<ECCommutativeCipher> cipher,
-                   bool reveal_intersection)
-    : cipher_(std::move(cipher)), reveal_intersection_(reveal_intersection) {}
+PsiMatch::PsiMatch(std::unique_ptr<CommutativeCipher> cipher,
+                   std::size_t max_element_bytes, bool reveal_intersection)
+    : cipher_(std::move(cipher)),
+      max_element_bytes_(max_element_bytes),
+      slot_bytes_(1 + max_element_bytes),
+      reveal_intersection_(reveal_intersection),
+      setup_reader_(max_element_bytes),
+      response_reader_(max_element_bytes) {}
 
 PsiMatch::~PsiMatch() = default;
 
 absl::StatusOr<std::unique_ptr<PsiMatch>> PsiMatch::Create(
     const std::string& key_bytes, bool reveal_intersection) {
-  // The curve and hash PsiClient uses.
-  ASSIGN_OR_RETURN(auto cipher, ECCommutativeCipher::CreateFromKey(
-                                    NID_X9_62_prime256v1, key_bytes,
-                                    ECCommutativeCipher::HashType::SHA256));
-  return absl::WrapUnique(new PsiMatch(std::move(cipher), reveal_intersection));
+  ASSIGN_OR_RETURN(auto cipher,
+                   CreateCipherFromKey(CipherSuite::kP256Sha256, key_bytes));
+  return Create(std::move(cipher), kMaxElementBytes, reveal_intersection);
+}
+
+absl::StatusOr<std::unique_ptr<PsiMatch>> PsiMatch::Create(
+    std::unique_ptr<CommutativeCipher> cipher, std::size_t max_element_bytes,
+    bool reveal_intersection) {
+  if (cipher == nullptr) {
+    return absl::InvalidArgumentError("PsiMatch needs a cipher");
+  }
+  if (max_element_bytes == 0 || max_element_bytes > kMaxSlotElementBytes) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("element maximum of ", max_element_bytes,
+                     " bytes is outside 1 to ", kMaxSlotElementBytes));
+  }
+  return absl::WrapUnique(
+      new PsiMatch(std::move(cipher), max_element_bytes, reveal_intersection));
 }
 
 absl::Status PsiMatch::Fail(absl::Status status) {
@@ -235,10 +251,10 @@ absl::Status PsiMatch::AddSetupElement(absl::string_view element) {
   const std::size_t block = setup_count_ >> kBlockSlotsLog2;
   if (block == setup_blocks_.size()) {
     setup_blocks_.push_back(
-        std::make_unique<uint8_t[]>(kBlockSlots * kSlotBytes));
+        std::make_unique<uint8_t[]>(kBlockSlots * slot_bytes_));
   }
   uint8_t* slot = setup_blocks_[block].get() +
-                  (setup_count_ & (kBlockSlots - 1)) * kSlotBytes;
+                  (setup_count_ & (kBlockSlots - 1)) * slot_bytes_;
   slot[0] = static_cast<uint8_t>(element.size());
   if (!element.empty()) std::memcpy(slot + 1, element.data(), element.size());
   ++setup_count_;
@@ -247,7 +263,7 @@ absl::Status PsiMatch::AddSetupElement(absl::string_view element) {
 
 absl::string_view PsiMatch::SetupElement(std::size_t index) const {
   const uint8_t* slot = setup_blocks_[index >> kBlockSlotsLog2].get() +
-                        (index & (kBlockSlots - 1)) * kSlotBytes;
+                        (index & (kBlockSlots - 1)) * slot_bytes_;
   return absl::string_view(reinterpret_cast<const char*>(slot + 1), slot[0]);
 }
 

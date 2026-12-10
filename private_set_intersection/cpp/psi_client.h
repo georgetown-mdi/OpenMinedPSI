@@ -21,7 +21,7 @@
 
 #include "absl/status/statusor.h"
 #include "absl/types/span.h"
-#include "private_join_and_compute/crypto/ec_commutative_cipher.h"
+#include "private_set_intersection/cpp/commutative_cipher.h"
 #include "private_set_intersection/cpp/psi_match.h"
 #include "private_set_intersection/proto/psi.pb.h"
 
@@ -99,11 +99,12 @@ class PsiClient {
   // Creates and returns a new client instance with a fresh private key. If
   // `reveal_intersection` is true, the client learns the elements in the
   // intersection of the two datasets. Otherwise, only the intersection size is
-  // learned.
+  // learned. `suite` picks the group and hash-to-group; the server must use
+  // the same one.
   //
   // Returns INTERNAL if any OpenSSL crypto operations fail.
   static StatusOr<std::unique_ptr<PsiClient>> CreateWithNewKey(
-      bool reveal_intersection);
+      bool reveal_intersection, CipherSuite suite = CipherSuite::kP256Sha256);
 
   // Creates and returns a new client instance with the provided private key. If
   // `reveal_intersection` is true, the client learns the elements in the
@@ -117,7 +118,8 @@ class PsiClient {
   //
   // Returns INTERNAL if any OpenSSL crypto operations fail.
   static StatusOr<std::unique_ptr<PsiClient>> CreateFromKey(
-      const std::string& key_bytes, bool reveal_intersection);
+      const std::string& key_bytes, bool reveal_intersection,
+      CipherSuite suite = CipherSuite::kP256Sha256);
 
   // Creates a request protobuf to be serialized and sent to the server. For
   // each input element x, computes H(x)^c, where c is the secret key of
@@ -176,15 +178,14 @@ class PsiClient {
   // Returns INTERNAL if the key cannot be loaded.
   StatusOr<std::unique_ptr<PsiMatch>> CreateMatch() const;
 
-  // Returns this instance's private key. This key should only be used to create
-  // other client instances. DO NOT SEND THIS KEY TO ANY OTHER PARTY!
+  // Returns this instance's private key, KeyBytes(suite) bytes. This key should
+  // only be used to create other client instances. DO NOT SEND THIS KEY TO ANY
+  // OTHER PARTY!
   std::string GetPrivateKeyBytes() const;
 
  private:
-  explicit PsiClient(
-      std::unique_ptr<::private_join_and_compute::ECCommutativeCipher>
-          ec_cipher,
-      bool reveal_intersection);
+  explicit PsiClient(std::unique_ptr<CommutativeCipher> ec_cipher,
+                     bool reveal_intersection);
 
   // Processes the `server_response` and returns the indices that are present in
   // the bloom filter encoded by `server_setup`. This method is called by
@@ -198,7 +199,7 @@ class PsiClient {
                                      const psi_proto::Response& server_response,
                                      int32_t* progress = nullptr) const;
 
-  std::unique_ptr<::private_join_and_compute::ECCommutativeCipher> ec_cipher_;
+  std::unique_ptr<CommutativeCipher> ec_cipher_;
   bool reveal_intersection;
 };
 

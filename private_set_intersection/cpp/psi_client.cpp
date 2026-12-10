@@ -21,8 +21,6 @@
 #include "absl/memory/memory.h"
 #include "absl/strings/escaping.h"
 #include "absl/strings/str_cat.h"
-#include "openssl/mem.h"
-#include "openssl/obj_mac.h"
 #include "private_set_intersection/cpp/datastructure/bloom_filter.h"
 #include "private_set_intersection/cpp/datastructure/gcs.h"
 #include "private_set_intersection/cpp/datastructure/raw.h"
@@ -41,31 +39,23 @@ namespace private_set_intersection {
  * intersection of the two sets should be revealed after the PSI protocol is
  * completed.
  */
-PsiClient::PsiClient(
-    std::unique_ptr<::private_join_and_compute::ECCommutativeCipher> ec_cipher,
-    bool reveal_intersection)
+PsiClient::PsiClient(std::unique_ptr<CommutativeCipher> ec_cipher,
+                     bool reveal_intersection)
     : ec_cipher_(std::move(ec_cipher)),
       reveal_intersection(reveal_intersection) {}
 
 /**
  * @brief Creates a new instance of the PsiClient class with a new key pair for
- * encryption and decryption using ECCommutativeCipher.
+ * encryption and decryption using a commutative cipher.
  *
  * @param reveal_intersection A boolean indicating whether the client wants to
  * learn the intersection values or only its size (cardinality).
+ * @param suite The group and hash-to-group of the cipher.
  * @return StatusOr<std::unique_ptr<PsiClient>>
  */
 StatusOr<std::unique_ptr<PsiClient>> PsiClient::CreateWithNewKey(
-    bool reveal_intersection) {
-  // Create an EC cipher with curve P-256. This gives 128 bits of security.
-  ASSIGN_OR_RETURN(
-      auto ec_cipher,
-      ::private_join_and_compute::ECCommutativeCipher::CreateWithNewKey(
-          NID_X9_62_prime256v1,
-          ::private_join_and_compute::ECCommutativeCipher::HashType::SHA256));
-
-  // Create a new instance of the PsiClient class using the ECCommutativeCipher
-  // object and the reveal_intersection boolean.
+    bool reveal_intersection, CipherSuite suite) {
+  ASSIGN_OR_RETURN(auto ec_cipher, CreateCipherWithNewKey(suite));
   return absl::WrapUnique(
       new PsiClient(std::move(ec_cipher), reveal_intersection));
 }
@@ -77,16 +67,12 @@ StatusOr<std::unique_ptr<PsiClient>> PsiClient::CreateWithNewKey(
  * @param key_bytes The bytes representing the key for the EC cipher.
  * @param reveal_intersection A boolean flag indicating whether the intersection
  * should be revealed.
+ * @param suite The group and hash-to-group of the cipher.
  * @return StatusOr<std::unique_ptr<PsiClient>>
  */
 StatusOr<std::unique_ptr<PsiClient>> PsiClient::CreateFromKey(
-    const std::string& key_bytes, bool reveal_intersection) {
-  // Create an EC cipher with curve P-256. This gives 128 bits of security.
-  ASSIGN_OR_RETURN(
-      auto ec_cipher,
-      ::private_join_and_compute::ECCommutativeCipher::CreateFromKey(
-          NID_X9_62_prime256v1, key_bytes,
-          ::private_join_and_compute::ECCommutativeCipher::HashType::SHA256));
+    const std::string& key_bytes, bool reveal_intersection, CipherSuite suite) {
+  ASSIGN_OR_RETURN(auto ec_cipher, CreateCipherFromKey(suite, key_bytes));
   return absl::WrapUnique(
       new PsiClient(std::move(ec_cipher), reveal_intersection));
 }
@@ -327,22 +313,19 @@ PsiClient::ProcessResponseForAssociationTable(
 }
 
 StatusOr<std::unique_ptr<PsiMatch>> PsiClient::CreateMatch() const {
-  std::string key = ec_cipher_->GetPrivateKeyBytes();
-  StatusOr<std::unique_ptr<PsiMatch>> match =
-      PsiMatch::Create(key, reveal_intersection);
-  OPENSSL_cleanse(key.data(), key.size());
-  return match;
+  ASSIGN_OR_RETURN(auto cipher, ec_cipher_->Clone());
+  const std::size_t max_element_bytes = ElementBytes(cipher->suite());
+  return PsiMatch::Create(std::move(cipher), max_element_bytes,
+                          reveal_intersection);
 }
 
 /**
  * @brief Get the client's private key
  *
- * @return The private key as a null-terminated binary string
+ * @return The private key, left-padded with zeros to the suite's key length
  */
 std::string PsiClient::GetPrivateKeyBytes() const {
-  std::string key = ec_cipher_->GetPrivateKeyBytes();
-  key.insert(key.begin(), 32 - key.length(), '\0');
-  return key;
+  return ec_cipher_->GetPrivateKeyBytes();
 }
 
 }  // namespace private_set_intersection
