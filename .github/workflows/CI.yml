@@ -57,6 +57,7 @@ jobs:
         with:
           filters: |
             core:
+              - 'private_join_and_compute/**'
               - 'private_set_intersection/c/**'
               - 'private_set_intersection/cpp/**'
               - 'private_set_intersection/proto/**'

@@ -63,7 +63,7 @@ cc_library(
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/types:span",
-        "@private_join_and_compute//private_join_and_compute/crypto:bn_util",
+        "//private_join_and_compute/crypto:bn_util",
     ],
 )
 
@@ -92,7 +92,7 @@ cc_library(
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/types:span",
-        "@private_join_and_compute//private_join_and_compute/crypto:bn_util",
+        "//private_join_and_compute/crypto:bn_util",
     ],
 )
 
@@ -120,7 +120,7 @@ cc_library(
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/types:span",
-        "@private_join_and_compute//private_join_and_compute/crypto:bn_util",
+        "//private_join_and_compute/crypto:bn_util",
     ],
 )
 

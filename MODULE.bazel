@@ -117,14 +117,6 @@ emscripten_cache.targets(targets = [
     "crtbegin",
 ])
 
-## PCJ
-http_archive(
-    name = "private_join_and_compute",
-    sha256 = "a53b9db35ad42aaf8a778a859915e5cca08f33800c314f04b3fcb0f2c5e148b3",
-    strip_prefix = "private-join-and-compute-e81563e0e3caa0f6178e8668be8a4434d2cef352",
-    url = "https://github.com/s0l0ist/private-join-and-compute/archive/e81563e0e3caa0f6178e8668be8a4434d2cef352.zip",
-)
-
 ## Node-API headers for the native (N-API) addon in
 ## private_set_intersection/napi. These are the header-only Node-API interface
 ## (node-api-headers) and the C++ wrapper (node-addon-api), pulled straight from
