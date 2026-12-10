@@ -104,6 +104,8 @@ EMSCRIPTEN_BINDINGS(PSI_Match) {
 EMSCRIPTEN_BINDINGS(PSI_Client) {
   using absl::StatusOr;
   using emscripten::optional_override;
+  using private_set_intersection::CipherSuite;
+  using private_set_intersection::CipherSuiteFromId;
   using private_set_intersection::ProgressPointer;
   using private_set_intersection::PsiClient;
   using private_set_intersection::ToJSObject;
@@ -131,6 +133,33 @@ EMSCRIPTEN_BINDINGS(PSI_Client) {
                         return ToJSObject(ToShared(PsiClient::CreateFromKey(
                             byte_string, reveal_intersection)));
                       }))
+      .class_function(
+          "CreateWithNewKeyAndSuite",
+          optional_override([](bool reveal_intersection, int suite_id) {
+            StatusOr<std::unique_ptr<PsiClient>> client =
+                [&]() -> StatusOr<std::unique_ptr<PsiClient>> {
+              ASSIGN_OR_RETURN(CipherSuite suite, CipherSuiteFromId(suite_id));
+              return PsiClient::CreateWithNewKey(reveal_intersection, suite);
+            }();
+            return ToJSObject(ToShared(std::move(client)));
+          }))
+      .class_function(
+          "CreateFromKeyAndSuite",
+          optional_override([](const emscripten::val& byte_array,
+                               bool reveal_intersection, int suite_id) {
+            const std::size_t l = byte_array["length"].as<std::size_t>();
+            std::string byte_string(l, '\0');
+            for (std::size_t i = 0; i < l; i++) {
+              byte_string[i] = byte_array[i].as<std::uint8_t>();
+            }
+            StatusOr<std::unique_ptr<PsiClient>> client =
+                [&]() -> StatusOr<std::unique_ptr<PsiClient>> {
+              ASSIGN_OR_RETURN(CipherSuite suite, CipherSuiteFromId(suite_id));
+              return PsiClient::CreateFromKey(byte_string, reveal_intersection,
+                                              suite);
+            }();
+            return ToJSObject(ToShared(std::move(client)));
+          }))
       .function("CreateRequest",
                 optional_override([](const PsiClient& self,
                                      const emscripten::val& byte_array,

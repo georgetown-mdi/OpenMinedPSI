@@ -71,6 +71,7 @@ cc_binary(
         ],
     }),
     deps = [
+        "//private_set_intersection/cpp:commutative_cipher",
         "//private_set_intersection/cpp:package",
         "//private_set_intersection/cpp:psi_client",
         "//private_set_intersection/cpp:psi_match",

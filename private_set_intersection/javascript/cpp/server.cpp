@@ -6,6 +6,8 @@
 EMSCRIPTEN_BINDINGS(PSI_Server) {
   using absl::StatusOr;
   using emscripten::optional_override;
+  using private_set_intersection::CipherSuite;
+  using private_set_intersection::CipherSuiteFromId;
   using private_set_intersection::DataStructure;
   using private_set_intersection::ProgressPointer;
   using private_set_intersection::PsiServer;
@@ -34,6 +36,33 @@ EMSCRIPTEN_BINDINGS(PSI_Server) {
                         return ToJSObject(ToShared(PsiServer::CreateFromKey(
                             byte_string, reveal_intersection)));
                       }))
+      .class_function(
+          "CreateWithNewKeyAndSuite",
+          optional_override([](bool reveal_intersection, int suite_id) {
+            StatusOr<std::unique_ptr<PsiServer>> server =
+                [&]() -> StatusOr<std::unique_ptr<PsiServer>> {
+              ASSIGN_OR_RETURN(CipherSuite suite, CipherSuiteFromId(suite_id));
+              return PsiServer::CreateWithNewKey(reveal_intersection, suite);
+            }();
+            return ToJSObject(ToShared(std::move(server)));
+          }))
+      .class_function(
+          "CreateFromKeyAndSuite",
+          optional_override([](const emscripten::val &byte_array,
+                               bool reveal_intersection, int suite_id) {
+            const std::size_t l = byte_array["length"].as<std::size_t>();
+            std::string byte_string(l, '\0');
+            for (std::size_t i = 0; i < l; i++) {
+              byte_string[i] = byte_array[i].as<std::uint8_t>();
+            }
+            StatusOr<std::unique_ptr<PsiServer>> server =
+                [&]() -> StatusOr<std::unique_ptr<PsiServer>> {
+              ASSIGN_OR_RETURN(CipherSuite suite, CipherSuiteFromId(suite_id));
+              return PsiServer::CreateFromKey(byte_string, reveal_intersection,
+                                              suite);
+            }();
+            return ToJSObject(ToShared(std::move(server)));
+          }))
       .function(
           "CreateSetupMessage",
           optional_override([](const PsiServer &self, const double fpr,

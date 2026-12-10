@@ -48,6 +48,7 @@ cc_binary(
     linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + NODE_LINKOPTS,
     visibility = ["//visibility:private"],
     deps = [
+        "//private_set_intersection/cpp:commutative_cipher",
         "//private_set_intersection/cpp:package",
         "//private_set_intersection/cpp:psi_client",
         "//private_set_intersection/cpp:psi_match",
@@ -67,6 +68,7 @@ cc_binary(
     linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + WEB_LINKOPTS,
     visibility = ["//visibility:private"],
     deps = [
+        "//private_set_intersection/cpp:commutative_cipher",
         "//private_set_intersection/cpp:package",
         "//private_set_intersection/cpp:psi_client",
         "//private_set_intersection/cpp:psi_match",
@@ -86,6 +88,7 @@ cc_binary(
     linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + WORKER_LINKOPTS,
     visibility = ["//visibility:private"],
     deps = [
+        "//private_set_intersection/cpp:commutative_cipher",
         "//private_set_intersection/cpp:package",
         "//private_set_intersection/cpp:psi_client",
         "//private_set_intersection/cpp:psi_match",

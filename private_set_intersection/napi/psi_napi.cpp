@@ -18,7 +18,8 @@
 //
 // This is the native counterpart to the emscripten/WASM binding in
 // private_set_intersection/javascript/cpp/. It wraps the SAME C++ PsiServer /
-// PsiClient over the SAME BoringSSL P-256 ECCommutativeCipher and the SAME
+// PsiClient over the SAME BoringSSL commutative cipher (P-256 unless a
+// *AndSuite factory picks another cipher suite) and the SAME
 // protobuf wire format, so a setup / request / response produced here is
 // byte-for-byte identical to the WASM build (the psi-engine-wire-vectors.json
 // fixture in @psilink/core pins that contract).
@@ -44,6 +45,7 @@
 #include "absl/strings/string_view.h"
 #include "napi.h"
 #include "openssl/thread.h"
+#include "private_set_intersection/cpp/commutative_cipher.h"
 #include "private_set_intersection/cpp/datastructure/datastructure.h"
 #include "private_set_intersection/cpp/package.h"
 #include "private_set_intersection/cpp/psi_client.h"
@@ -53,6 +55,8 @@
 
 namespace {
 
+using ::private_set_intersection::CipherSuite;
+using ::private_set_intersection::CipherSuiteFromId;
 using ::private_set_intersection::DataStructure;
 using ::private_set_intersection::Package;
 using ::private_set_intersection::PsiClient;
@@ -137,6 +141,21 @@ absl::StatusOr<absl::string_view> ByteView(const Napi::Value& value) {
   Napi::Uint8Array array = value.As<Napi::Uint8Array>();
   return absl::string_view(reinterpret_cast<const char*>(array.Data()),
                            array.ByteLength());
+}
+
+// The cipher suite named by the integer id at `index`. A missing argument, a
+// non-integer or an unknown id is refused.
+absl::StatusOr<CipherSuite> SuiteArg(const Napi::CallbackInfo& info,
+                                     size_t index) {
+  if (info.Length() <= index || !info[index].IsNumber()) {
+    return absl::InvalidArgumentError("expected a cipher suite id");
+  }
+  const double id = info[index].As<Napi::Number>().DoubleValue();
+  const int32_t int_id = info[index].As<Napi::Number>().Int32Value();
+  if (static_cast<double>(int_id) != id) {
+    return absl::InvalidArgumentError("expected an integer cipher suite id");
+  }
+  return CipherSuiteFromId(int_id);
 }
 
 // A fresh Uint32Array holding `values`.
@@ -226,6 +245,8 @@ class PsiServerWrap : public Napi::ObjectWrap<PsiServerWrap> {
  private:
   static Napi::Value CreateWithNewKey(const Napi::CallbackInfo& info);
   static Napi::Value CreateFromKey(const Napi::CallbackInfo& info);
+  static Napi::Value CreateWithNewKeyAndSuite(const Napi::CallbackInfo& info);
+  static Napi::Value CreateFromKeyAndSuite(const Napi::CallbackInfo& info);
   static Napi::Value Wrap(Napi::Env env,
                           absl::StatusOr<std::unique_ptr<PsiServer>> server);
 
@@ -256,6 +277,11 @@ Napi::Object PsiServerWrap::MakeFactory(Napi::Env env) {
               Napi::Function::New(env, &PsiServerWrap::CreateWithNewKey));
   factory.Set("CreateFromKey",
               Napi::Function::New(env, &PsiServerWrap::CreateFromKey));
+  factory.Set(
+      "CreateWithNewKeyAndSuite",
+      Napi::Function::New(env, &PsiServerWrap::CreateWithNewKeyAndSuite));
+  factory.Set("CreateFromKeyAndSuite",
+              Napi::Function::New(env, &PsiServerWrap::CreateFromKeyAndSuite));
   return factory;
 }
 
@@ -300,6 +326,25 @@ Napi::Value PsiServerWrap::CreateFromKey(const Napi::CallbackInfo& info) {
   const std::string key = ToByteString(info[0]);
   const bool reveal_intersection = info[1].As<Napi::Boolean>().Value();
   return Wrap(env, PsiServer::CreateFromKey(key, reveal_intersection));
+}
+
+Napi::Value PsiServerWrap::CreateWithNewKeyAndSuite(
+    const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  const bool reveal_intersection = info[0].As<Napi::Boolean>().Value();
+  absl::StatusOr<CipherSuite> suite = SuiteArg(info, 1);
+  if (!suite.ok()) return MakeError(env, suite.status());
+  return Wrap(env, PsiServer::CreateWithNewKey(reveal_intersection, *suite));
+}
+
+Napi::Value PsiServerWrap::CreateFromKeyAndSuite(
+    const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  const std::string key = ToByteString(info[0]);
+  const bool reveal_intersection = info[1].As<Napi::Boolean>().Value();
+  absl::StatusOr<CipherSuite> suite = SuiteArg(info, 2);
+  if (!suite.ok()) return MakeError(env, suite.status());
+  return Wrap(env, PsiServer::CreateFromKey(key, reveal_intersection, *suite));
 }
 
 Napi::Value PsiServerWrap::CreateSetupMessage(const Napi::CallbackInfo& info) {
@@ -391,6 +436,8 @@ class PsiClientWrap : public Napi::ObjectWrap<PsiClientWrap> {
  private:
   static Napi::Value CreateWithNewKey(const Napi::CallbackInfo& info);
   static Napi::Value CreateFromKey(const Napi::CallbackInfo& info);
+  static Napi::Value CreateWithNewKeyAndSuite(const Napi::CallbackInfo& info);
+  static Napi::Value CreateFromKeyAndSuite(const Napi::CallbackInfo& info);
   static Napi::Value Wrap(Napi::Env env,
                           absl::StatusOr<std::unique_ptr<PsiClient>> client);
 
@@ -435,6 +482,11 @@ Napi::Object PsiClientWrap::MakeFactory(Napi::Env env) {
               Napi::Function::New(env, &PsiClientWrap::CreateWithNewKey));
   factory.Set("CreateFromKey",
               Napi::Function::New(env, &PsiClientWrap::CreateFromKey));
+  factory.Set(
+      "CreateWithNewKeyAndSuite",
+      Napi::Function::New(env, &PsiClientWrap::CreateWithNewKeyAndSuite));
+  factory.Set("CreateFromKeyAndSuite",
+              Napi::Function::New(env, &PsiClientWrap::CreateFromKeyAndSuite));
   return factory;
 }
 
@@ -475,6 +527,25 @@ Napi::Value PsiClientWrap::CreateFromKey(const Napi::CallbackInfo& info) {
   const std::string key = ToByteString(info[0]);
   const bool reveal_intersection = info[1].As<Napi::Boolean>().Value();
   return Wrap(env, PsiClient::CreateFromKey(key, reveal_intersection));
+}
+
+Napi::Value PsiClientWrap::CreateWithNewKeyAndSuite(
+    const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  const bool reveal_intersection = info[0].As<Napi::Boolean>().Value();
+  absl::StatusOr<CipherSuite> suite = SuiteArg(info, 1);
+  if (!suite.ok()) return MakeError(env, suite.status());
+  return Wrap(env, PsiClient::CreateWithNewKey(reveal_intersection, *suite));
+}
+
+Napi::Value PsiClientWrap::CreateFromKeyAndSuite(
+    const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  const std::string key = ToByteString(info[0]);
+  const bool reveal_intersection = info[1].As<Napi::Boolean>().Value();
+  absl::StatusOr<CipherSuite> suite = SuiteArg(info, 2);
+  if (!suite.ok()) return MakeError(env, suite.status());
+  return Wrap(env, PsiClient::CreateFromKey(key, reveal_intersection, *suite));
 }
 
 Napi::Value PsiClientWrap::CreateRequest(const Napi::CallbackInfo& info) {

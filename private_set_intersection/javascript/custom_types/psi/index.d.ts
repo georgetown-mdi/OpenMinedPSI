@@ -141,6 +141,9 @@ declare module 'psi_*' {
       response: string
     ) => GetIntersectionSizeResult
     readonly GetPrivateKeyBytes: () => Uint8Array
+    // The *AndSuite factories take a cipher suite id: 0 P-256 with SHA-256
+    // (the default of the others), 1 P-256 with RFC 9380 SSWU, 2 P-384 with
+    // RFC 9380 SSWU, 3 ristretto255 (not built yet).
     readonly PsiClient: {
       readonly CreateWithNewKey: (
         revealIntersection: boolean
@@ -148,6 +151,15 @@ declare module 'psi_*' {
       readonly CreateFromKey: (
         key: Uint8Array,
         revealIntersection: boolean
+      ) => CreateClientResult
+      readonly CreateWithNewKeyAndSuite: (
+        revealIntersection: boolean,
+        suiteId: number
+      ) => CreateClientResult
+      readonly CreateFromKeyAndSuite: (
+        key: Uint8Array,
+        revealIntersection: boolean,
+        suiteId: number
       ) => CreateClientResult
     }
     readonly PsiServer: {
@@ -157,6 +169,15 @@ declare module 'psi_*' {
       readonly CreateFromKey: (
         key: Uint8Array,
         revealIntersection: boolean
+      ) => CreateServerResult
+      readonly CreateWithNewKeyAndSuite: (
+        revealIntersection: boolean,
+        suiteId: number
+      ) => CreateServerResult
+      readonly CreateFromKeyAndSuite: (
+        key: Uint8Array,
+        revealIntersection: boolean,
+        suiteId: number
       ) => CreateServerResult
     }
   }
