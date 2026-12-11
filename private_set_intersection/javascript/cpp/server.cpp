@@ -1,9 +1,11 @@
 #include "emscripten/bind.h"
 #include "private_set_intersection/cpp/psi_server.h"
+#include "private_set_intersection/cpp/stage_profile.h"
 #include "private_set_intersection/javascript/cpp/utils.h"
 #include "private_set_intersection/proto/psi.pb.h"
 
 EMSCRIPTEN_BINDINGS(PSI_Server) {
+  namespace stage_profile = private_set_intersection::stage_profile;
   using absl::StatusOr;
   using emscripten::optional_override;
   using private_set_intersection::CipherSuite;
@@ -23,7 +25,7 @@ EMSCRIPTEN_BINDINGS(PSI_Server) {
                 ToShared(PsiServer::CreateWithNewKey(reveal_intersection)));
           }))
       .class_function("CreateFromKey",
-                      optional_override([](const emscripten::val &byte_array,
+                      optional_override([](const emscripten::val& byte_array,
                                            bool reveal_intersection) {
                         const std::size_t l =
                             byte_array["length"].as<std::size_t>();
@@ -48,7 +50,7 @@ EMSCRIPTEN_BINDINGS(PSI_Server) {
           }))
       .class_function(
           "CreateFromKeyAndSuite",
-          optional_override([](const emscripten::val &byte_array,
+          optional_override([](const emscripten::val& byte_array,
                                bool reveal_intersection, int suite_id) {
             const std::size_t l = byte_array["length"].as<std::size_t>();
             std::string byte_string(l, '\0');
@@ -65,72 +67,88 @@ EMSCRIPTEN_BINDINGS(PSI_Server) {
           }))
       .function(
           "CreateSetupMessage",
-          optional_override([](const PsiServer &self, const double fpr,
+          optional_override([](const PsiServer& self, const double fpr,
                                const std::size_t num_client_inputs,
-                               const emscripten::val &byte_array,
+                               const emscripten::val& byte_array,
                                const DataStructure ds,
                                const bool include_sorting_permutation,
-                               const emscripten::val &progress_ptr) {
-            std::vector<std::string> string_vector;
-            const std::size_t l = byte_array["length"].as<std::size_t>();
-            string_vector.reserve(l);
+                               const emscripten::val& progress_ptr) {
+            stage_profile::Begin();
+            emscripten::val result = [&]() {
+              std::vector<std::string> string_vector;
+              const std::size_t l = byte_array["length"].as<std::size_t>();
+              string_vector.reserve(l);
 
-            for (std::size_t i = 0; i < l; ++i) {
-              string_vector.push_back(byte_array[i].as<std::string>());
-            }
+              for (std::size_t i = 0; i < l; ++i) {
+                string_vector.push_back(byte_array[i].as<std::string>());
+              }
+              stage_profile::Mark(stage_profile::kInput);
 
-            StatusOr<psi_proto::ServerSetup> server_setup;
-            std::unique_ptr<std::vector<std::size_t>> sorting_permutation(
-                nullptr);
-            if (ds == DataStructure::Raw) {
-              sorting_permutation = std::unique_ptr<std::vector<std::size_t>>(
-                  new std::vector<std::size_t>(l));
-            }
-            const auto status = self.CreateSetupMessage(
-                fpr, num_client_inputs, string_vector, ds,
-                sorting_permutation.get(), ProgressPointer(progress_ptr));
-            if (status.ok()) {
-              server_setup = *status;
-            } else {
-              server_setup = status.status();
-            }
-            auto result = ToSerializedJSObject(server_setup);
-            if (include_sorting_permutation && ds == DataStructure::Raw) {
-              std::vector<int32_t> sorting_permutation_int(
-                  sorting_permutation->begin(), sorting_permutation->end());
-              emscripten::val sorting_permutation_array =
-                  emscripten::val::array(sorting_permutation_int.begin(),
-                                         sorting_permutation_int.end());
-              result.set("Permutation", sorting_permutation_array);
-            }
+              StatusOr<psi_proto::ServerSetup> server_setup;
+              std::unique_ptr<std::vector<std::size_t>> sorting_permutation(
+                  nullptr);
+              if (ds == DataStructure::Raw) {
+                sorting_permutation = std::unique_ptr<std::vector<std::size_t>>(
+                    new std::vector<std::size_t>(l));
+              }
+              const auto status = self.CreateSetupMessage(
+                  fpr, num_client_inputs, string_vector, ds,
+                  sorting_permutation.get(), ProgressPointer(progress_ptr));
+              if (status.ok()) {
+                server_setup = *status;
+              } else {
+                server_setup = status.status();
+              }
+              auto result = ToSerializedJSObject(server_setup);
+              stage_profile::Mark(stage_profile::kCleanup);
+              if (include_sorting_permutation && ds == DataStructure::Raw) {
+                std::vector<int32_t> sorting_permutation_int(
+                    sorting_permutation->begin(), sorting_permutation->end());
+                emscripten::val sorting_permutation_array =
+                    emscripten::val::array(sorting_permutation_int.begin(),
+                                           sorting_permutation_int.end());
+                result.set("Permutation", sorting_permutation_array);
+                stage_profile::Mark(stage_profile::kOutput);
+              }
+              return result;
+            }();
+            stage_profile::Mark(stage_profile::kCleanup);
             return result;
           }))
       .function("ProcessRequest",
-                optional_override([](const PsiServer &self,
-                                     const emscripten::val &byte_array,
-                                     const emscripten::val &progress_ptr) {
-                  const std::size_t l = byte_array["length"].as<std::size_t>();
-                  std::string byte_string(l, '\0');
+                optional_override([](const PsiServer& self,
+                                     const emscripten::val& byte_array,
+                                     const emscripten::val& progress_ptr) {
+                  stage_profile::Begin();
+                  emscripten::val result = [&]() {
+                    const std::size_t l =
+                        byte_array["length"].as<std::size_t>();
+                    std::string byte_string(l, '\0');
 
-                  for (std::size_t i = 0; i < l; i++) {
-                    byte_string[i] = byte_array[i].as<std::uint8_t>();
-                  }
+                    for (std::size_t i = 0; i < l; i++) {
+                      byte_string[i] = byte_array[i].as<std::uint8_t>();
+                    }
+                    stage_profile::Mark(stage_profile::kInput);
 
-                  psi_proto::Request client_request;
-                  client_request.ParseFromString(byte_string);
+                    psi_proto::Request client_request;
+                    client_request.ParseFromString(byte_string);
+                    stage_profile::Mark(stage_profile::kParse);
 
-                  StatusOr<psi_proto::Response> response;
-                  const auto status = self.ProcessRequest(
-                      client_request, ProgressPointer(progress_ptr));
-                  if (status.ok()) {
-                    response = *status;
-                  } else {
-                    response = status.status();
-                  }
-                  return ToSerializedJSObject(response);
+                    StatusOr<psi_proto::Response> response;
+                    const auto status = self.ProcessRequest(
+                        client_request, ProgressPointer(progress_ptr));
+                    if (status.ok()) {
+                      response = *status;
+                    } else {
+                      response = status.status();
+                    }
+                    return ToSerializedJSObject(response);
+                  }();
+                  stage_profile::Mark(stage_profile::kCleanup);
+                  return result;
                 }))
       .function(
-          "GetPrivateKeyBytes", optional_override([](const PsiServer &self) {
+          "GetPrivateKeyBytes", optional_override([](const PsiServer& self) {
             const std::string byte_string = self.GetPrivateKeyBytes();
             const std::vector<std::uint8_t> byte_vector(byte_string.begin(),
                                                         byte_string.end());

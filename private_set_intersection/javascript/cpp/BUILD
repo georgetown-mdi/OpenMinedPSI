@@ -142,6 +142,38 @@ wasm_cc_binary(
     cc_target = ":wasm_node_linear_step.js",
 )
 
+# Bench only, never shipped: the node module, with the shipped link options,
+# plus the primitive microbench and the per-stage timer controls of bench.cpp.
+# scripts/data-path-bench.mjs drives it.
+cc_binary(
+    name = "wasm_node_bench.js",
+    srcs = [
+        "bench.cpp",
+        "client.cpp",
+        "data_structure.cpp",
+        "package.cpp",
+        "server.cpp",
+        "utils.h",
+    ],
+    linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + NODE_LINKOPTS,
+    visibility = ["//visibility:private"],
+    deps = [
+        "//private_set_intersection/cpp:commutative_cipher",
+        "//private_set_intersection/cpp:package",
+        "//private_set_intersection/cpp:parallel_ec",
+        "//private_set_intersection/cpp:primitive_bench",
+        "//private_set_intersection/cpp:psi_client",
+        "//private_set_intersection/cpp:psi_match",
+        "//private_set_intersection/cpp:psi_server",
+        "//private_set_intersection/cpp:stage_profile",
+    ],
+)
+
+wasm_cc_binary(
+    name = "psi_wasm_node_bench.js",
+    cc_target = ":wasm_node_bench.js",
+)
+
 # Benchmark
 cc_binary(
     name = "benchmark_wasm.js",

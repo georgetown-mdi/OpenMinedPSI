@@ -54,6 +54,30 @@ cc_library(
     hdrs = ["progress.h"],
 )
 
+# Bench only (spike/data-path-time, never merged): per-stage timers inside the
+# PSI operations, off unless a bench entry point enables them.
+cc_library(
+    name = "stage_profile",
+    srcs = ["stage_profile.cpp"],
+    hdrs = ["stage_profile.h"],
+    deps = ["@abseil-cpp//absl/strings"],
+)
+
+# Bench only: the curve-primitive microbench over the linked BoringSSL. Needs
+# patches/boringssl_bench_affine_batch.patch.
+cc_library(
+    name = "primitive_bench",
+    srcs = ["primitive_bench.cpp"],
+    hdrs = ["primitive_bench.h"],
+    deps = [
+        ":stage_profile",
+        "//private_join_and_compute/crypto:bn_util",
+        "//private_join_and_compute/crypto:ec_util",
+        "@abseil-cpp//absl/strings",
+        "@boringssl//:crypto",
+    ],
+)
+
 cc_test(
     name = "package_test",
     srcs = ["package_test.cpp"],
@@ -111,6 +135,7 @@ cc_library(
     hdrs = ["parallel_ec.h"],
     deps = [
         ":progress",
+        ":stage_profile",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/types:span",
@@ -126,6 +151,7 @@ cc_library(
     deps = [
         ":parallel_ec",
         ":progress",
+        ":stage_profile",
         "@abseil-cpp//absl/memory",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
@@ -159,6 +185,7 @@ cc_library(
     deps = [
         ":parallel_ec",
         ":progress",
+        ":stage_profile",
         ":psi_match",
         "//private_set_intersection/cpp/datastructure",
         "//private_set_intersection/cpp/datastructure:bloom_filter",
@@ -199,6 +226,7 @@ cc_library(
     deps = [
         ":parallel_ec",
         ":progress",
+        ":stage_profile",
         "//private_set_intersection/cpp/datastructure",
         "//private_set_intersection/cpp/datastructure:bloom_filter",
         "//private_set_intersection/cpp/datastructure:gcs",

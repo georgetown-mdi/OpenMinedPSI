@@ -112,6 +112,8 @@ cc_library(
         ":ec_util",
         ":elgamal",
         "//private_join_and_compute/util:status_includes",
+        # Bench only (spike/data-path-time): per-stage timers.
+        "//private_set_intersection/cpp:stage_profile",
         "@abseil-cpp//absl/log",
         "@abseil-cpp//absl/log:check",
         "@abseil-cpp//absl/strings",

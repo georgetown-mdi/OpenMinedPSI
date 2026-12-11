@@ -27,9 +27,12 @@
 #include "private_set_intersection/cpp/datastructure/raw.h"
 #include "private_set_intersection/cpp/parallel_ec.h"
 #include "private_set_intersection/cpp/progress.h"
+#include "private_set_intersection/cpp/stage_profile.h"
 #include "private_set_intersection/proto/psi.pb.h"
 
 namespace private_set_intersection {
+
+using stage_profile::Mark;
 
 /**
  * @brief Construct a new Psi Server:: Psi Server object
@@ -115,6 +118,7 @@ StatusOr<psi_proto::ServerSetup> PsiServer::CreateSetupMessage(
     counter.Increment();
   }
 #endif
+  Mark(stage_profile::kLoop);
 
   switch (ds) {
     case DataStructure::Gcs: {
@@ -122,26 +126,37 @@ StatusOr<psi_proto::ServerSetup> PsiServer::CreateSetupMessage(
       ASSIGN_OR_RETURN(auto container,
                        GCS::Create(corrected_fpr, num_client_inputs,
                                    absl::MakeConstSpan(encrypted)));
+      Mark(stage_profile::kContainer);
 
       // Return the GCS as a Protobuf
-      return container->ToProtobuf();
+      psi_proto::ServerSetup setup = container->ToProtobuf();
+      Mark(stage_profile::kProto);
+      return setup;
     }
     case DataStructure::BloomFilter: {
       // Create a Bloom Filter and insert elements into it.
       ASSIGN_OR_RETURN(auto container,
                        BloomFilter::Create(corrected_fpr, num_client_inputs,
                                            absl::MakeConstSpan(encrypted)));
+      Mark(stage_profile::kContainer);
 
       // Return the Bloom Filter as a Protobuf
-      return container->ToProtobuf();
+      psi_proto::ServerSetup setup = container->ToProtobuf();
+      Mark(stage_profile::kProto);
+      return setup;
     }
     case DataStructure::Raw: {
       // Create a Raw container and insert elements into it.
       ASSIGN_OR_RETURN(auto container,
                        Raw::Create(std::move(encrypted), sorting_permutation));
+      Mark(stage_profile::kContainer);
 
       // Return the Raw container as a Protobuf
-      return container->ToProtobuf();
+      psi_proto::ServerSetup setup = container->ToProtobuf();
+      Mark(stage_profile::kProto);
+      container.reset();
+      Mark(stage_profile::kCleanup);
+      return setup;
     }
     default:
       return absl::InvalidArgumentError("Impossible");
@@ -179,25 +194,33 @@ StatusOr<psi_proto::Response> PsiServer::ProcessRequest(
   // Re-encrypt the request's elements and add to the response
   ResetProgress(progress);
 #if defined(PSI_ENABLE_THREADS) && !defined(__EMSCRIPTEN__)
-  std::vector<std::string> request_elements(encrypted_elements.begin(),
-                                            encrypted_elements.end());
-  std::vector<std::string> reencrypted;
-  if (absl::Status status = ReEncryptElements(
-          ec_cipher_.get(), request_elements, &reencrypted, progress);
-      !status.ok()) {
-    return status;
+  {
+    std::vector<std::string> request_elements(encrypted_elements.begin(),
+                                              encrypted_elements.end());
+    Mark(stage_profile::kProto);
+    std::vector<std::string> reencrypted;
+    if (absl::Status status = ReEncryptElements(
+            ec_cipher_.get(), request_elements, &reencrypted, progress);
+        !status.ok()) {
+      return status;
+    }
+    Mark(stage_profile::kLoop);
+    for (std::string& element : reencrypted) {
+      response.add_encrypted_elements(std::move(element));
+    }
+    Mark(stage_profile::kProto);
   }
-  for (std::string& element : reencrypted) {
-    response.add_encrypted_elements(std::move(element));
-  }
+  Mark(stage_profile::kCleanup);
 #else
   ProgressCounter counter(progress);
   for (int i = 0; i < num_client_elements; i++) {
     ASSIGN_OR_RETURN(std::string encrypted,
                      ec_cipher_->ReEncrypt(encrypted_elements[i]));
     response.add_encrypted_elements(encrypted);
+    Mark(stage_profile::kProto);
     counter.Increment();
   }
+  Mark(stage_profile::kLoop);
 #endif
 
   // sort the resulting ciphertexts if we want to hide the intersection from the
@@ -206,6 +229,7 @@ StatusOr<psi_proto::Response> PsiServer::ProcessRequest(
     // Get mutable reference to encrypted_elements array and sort it.
     auto& elements = *(response.mutable_encrypted_elements());
     std::sort(elements.begin(), elements.end());
+    Mark(stage_profile::kContainer);
   }
   return response;
 }

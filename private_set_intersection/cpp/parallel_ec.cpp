@@ -16,6 +16,20 @@
 
 #include "private_set_intersection/cpp/parallel_ec.h"
 
+#include <atomic>
+
+namespace private_set_intersection {
+namespace {
+std::atomic<int> g_max_threads{0};
+}  // namespace
+
+void SetMaxThreads(int max_threads) {
+  g_max_threads.store(max_threads > 0 ? max_threads : 0);
+}
+
+int MaxThreads() { return g_max_threads.load(); }
+}  // namespace private_set_intersection
+
 // The threaded implementation exists only for native builds that opt in via
 // PSI_ENABLE_THREADS. Under emscripten (WASM, built with USE_PTHREADS=0) this
 // translation unit is intentionally empty and the single-threaded loops in
@@ -32,6 +46,7 @@
 
 #include "absl/status/statusor.h"
 #include "private_set_intersection/cpp/progress.h"
+#include "private_set_intersection/cpp/stage_profile.h"
 
 namespace private_set_intersection {
 namespace {
@@ -46,8 +61,13 @@ constexpr std::size_t kMinInputsPerThread = 512;
 
 std::size_t ChooseThreadCount(std::size_t n) {
   if (n < kMinInputsForThreads) return 1;
+  // The stage timers are process-global, so they need one thread.
+  if (stage_profile::Enabled()) return 1;
   const unsigned hardware = std::thread::hardware_concurrency();
-  const std::size_t hw = hardware == 0 ? 1 : static_cast<std::size_t>(hardware);
+  std::size_t hw = hardware == 0 ? 1 : static_cast<std::size_t>(hardware);
+  if (MaxThreads() > 0) {
+    hw = std::min<std::size_t>(hw, static_cast<std::size_t>(MaxThreads()));
+  }
   const std::size_t by_work = n / kMinInputsPerThread;
   return std::max<std::size_t>(1, std::min<std::size_t>(hw, by_work));
 }

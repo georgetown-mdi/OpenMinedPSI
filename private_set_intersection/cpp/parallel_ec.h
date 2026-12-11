@@ -53,6 +53,12 @@ namespace private_set_intersection {
 // batches its own updates, so the slot advances monotonically toward
 // inputs.size().
 
+// Bench only (spike/data-path-time): caps the threads the functions below
+// use, 0 for no cap beyond hardware_concurrency(). Defined in every build;
+// without PSI_ENABLE_THREADS it has no effect.
+void SetMaxThreads(int max_threads);
+int MaxThreads();
+
 absl::Status EncryptElements(CommutativeCipher* primary,
                              absl::Span<const std::string> inputs,
                              std::vector<std::string>* outputs,

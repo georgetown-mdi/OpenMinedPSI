@@ -23,10 +23,13 @@
 #include "private_join_and_compute/crypto/ec_group.h"
 #include "private_join_and_compute/crypto/elgamal.h"
 #include "private_join_and_compute/util/status.inc"
+#include "private_set_intersection/cpp/stage_profile.h"
 
 namespace private_join_and_compute {
 
 namespace {
+
+namespace stage_profile = ::private_set_intersection::stage_profile;
 
 constexpr absl::string_view kEcCommutativeCipherDst = "ECCommutativeCipher";
 
@@ -109,16 +112,26 @@ ECCommutativeCipher::CreateWithKeyFromSeed(int curve_id,
 
 StatusOr<std::string> ECCommutativeCipher::Encrypt(
     absl::string_view plaintext) {
+  stage_profile::Mark(stage_profile::kLoop);
   ASSIGN_OR_RETURN(ECPoint hashed_point, HashToTheCurveInternal(plaintext));
+  stage_profile::Mark(stage_profile::kHash);
   ASSIGN_OR_RETURN(ECPoint encrypted_point, Encrypt(hashed_point));
-  return encrypted_point.ToBytesCompressed();
+  stage_profile::Mark(stage_profile::kMul);
+  StatusOr<std::string> bytes = encrypted_point.ToBytesCompressed();
+  stage_profile::Mark(stage_profile::kEncode);
+  return bytes;
 }
 
 StatusOr<std::string> ECCommutativeCipher::ReEncrypt(
     absl::string_view ciphertext) {
+  stage_profile::Mark(stage_profile::kLoop);
   ASSIGN_OR_RETURN(ECPoint point, group_.CreateECPoint(ciphertext));
+  stage_profile::Mark(stage_profile::kDecode);
   ASSIGN_OR_RETURN(ECPoint reencrypted_point, Encrypt(point));
-  return reencrypted_point.ToBytesCompressed();
+  stage_profile::Mark(stage_profile::kMul);
+  StatusOr<std::string> bytes = reencrypted_point.ToBytesCompressed();
+  stage_profile::Mark(stage_profile::kEncode);
+  return bytes;
 }
 
 StatusOr<ECPoint> ECCommutativeCipher::Encrypt(const ECPoint& point) {
@@ -146,9 +159,14 @@ ECCommutativeCipher::ReEncryptElGamalCiphertext(
 
 StatusOr<std::string> ECCommutativeCipher::Decrypt(
     absl::string_view ciphertext) {
+  stage_profile::Mark(stage_profile::kLoop);
   ASSIGN_OR_RETURN(ECPoint point, group_.CreateECPoint(ciphertext));
+  stage_profile::Mark(stage_profile::kDecode);
   ASSIGN_OR_RETURN(ECPoint decrypted_point, point.Mul(private_key_inverse_));
-  return decrypted_point.ToBytesCompressed();
+  stage_profile::Mark(stage_profile::kMul);
+  StatusOr<std::string> bytes = decrypted_point.ToBytesCompressed();
+  stage_profile::Mark(stage_profile::kEncode);
+  return bytes;
 }
 
 ::private_join_and_compute::StatusOr<ECPoint>

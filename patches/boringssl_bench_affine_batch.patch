@@ -1,0 +1,56 @@
+diff -ur a/crypto/fipsmodule/ec/ec.cc.inc b/crypto/fipsmodule/ec/ec.cc.inc
+--- a/crypto/fipsmodule/ec/ec.cc.inc	2026-12-10 23:07:49
++++ b/crypto/fipsmodule/ec/ec.cc.inc	2026-12-10 23:08:09
+@@ -547,6 +547,52 @@
+   return group->meth->jacobian_to_affine_batch(group, out, in, num);
+ }
+ 
++// Bench only, for the OpenMinedPSI data-path profile; never merged. Converts
++// |num| points of |group| to affine coordinates, with one batched inversion
++// when |batch| is nonzero and one inversion a point otherwise, and, when |out|
++// is not NULL, writes point i's compressed encoding at |out| + i * |stride|.
++// Both paths first copy the points into one array. Returns zero if a point is
++// of another group or at infinity, or if |batch| is set and the group's method
++// has no batched conversion.
++extern "C" int EC_bench_points_to_affine(const EC_GROUP *group,
++                                         const EC_POINT *const *points,
++                                         size_t num, int batch, uint8_t *out,
++                                         size_t stride) {
++  if (num == 0) {
++    return 1;
++  }
++  if (batch && group->meth->jacobian_to_affine_batch == NULL) {
++    return 0;
++  }
++  EC_JACOBIAN *jacobian = static_cast<EC_JACOBIAN *>(
++      OPENSSL_calloc(num, sizeof(EC_JACOBIAN)));
++  EC_AFFINE *affine =
++      static_cast<EC_AFFINE *>(OPENSSL_calloc(num, sizeof(EC_AFFINE)));
++  int ok = jacobian != NULL && affine != NULL;
++  for (size_t i = 0; ok && i < num; i++) {
++    if (EC_GROUP_cmp(group, points[i]->group, NULL) != 0) {
++      ok = 0;
++    } else {
++      jacobian[i] = points[i]->raw;
++    }
++  }
++  if (ok && batch) {
++    ok = ec_jacobian_to_affine_batch(group, affine, jacobian, num);
++  }
++  for (size_t i = 0; ok && !batch && i < num; i++) {
++    ok = ec_jacobian_to_affine(group, &affine[i], &jacobian[i]);
++  }
++  for (size_t i = 0; ok && out != NULL && i < num; i++) {
++    if (ec_point_to_bytes(group, &affine[i], POINT_CONVERSION_COMPRESSED,
++                          out + i * stride, stride) == 0) {
++      ok = 0;
++    }
++  }
++  OPENSSL_free(jacobian);
++  OPENSSL_free(affine);
++  return ok;
++}
++
+ int ec_point_set_affine_coordinates(const EC_GROUP *group, EC_AFFINE *out,
+                                     const EC_FELEM *x, const EC_FELEM *y) {
+   void (*const felem_mul)(const EC_GROUP *, EC_FELEM *r, const EC_FELEM *a,

@@ -73,6 +73,10 @@ cc_binary(
     deps = [
         "//private_set_intersection/cpp:commutative_cipher",
         "//private_set_intersection/cpp:package",
+        # Bench only (spike/data-path-time): the bench entry points.
+        "//private_set_intersection/cpp:parallel_ec",
+        "//private_set_intersection/cpp:primitive_bench",
+        "//private_set_intersection/cpp:stage_profile",
         "//private_set_intersection/cpp:psi_client",
         "//private_set_intersection/cpp:psi_match",
         "//private_set_intersection/cpp:psi_server",

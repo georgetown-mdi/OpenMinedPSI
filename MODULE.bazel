@@ -55,7 +55,11 @@ single_version_override(
     module_name = "boringssl",
     version = "0.20250514.0",
     patch_strip = 1,
-    patches = ["//patches:boringssl_openssl_thread_stop.patch"],
+    patches = [
+        "//patches:boringssl_openssl_thread_stop.patch",
+        # Bench only (spike/data-path-time): EC_bench_points_to_affine.
+        "//patches:boringssl_bench_affine_batch.patch",
+    ],
 )
 
 ## Hermetic C/C++ (zig cc) toolchain -- used ONLY to cross-compile the native

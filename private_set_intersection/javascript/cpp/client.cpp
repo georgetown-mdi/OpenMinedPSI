@@ -8,6 +8,7 @@
 #include "absl/strings/string_view.h"
 #include "emscripten/bind.h"
 #include "private_set_intersection/cpp/psi_match.h"
+#include "private_set_intersection/cpp/stage_profile.h"
 #include "private_set_intersection/javascript/cpp/utils.h"
 #include "private_set_intersection/proto/psi.pb.h"
 #include "psi_client.h"
@@ -102,6 +103,7 @@ EMSCRIPTEN_BINDINGS(PSI_Match) {
 }
 
 EMSCRIPTEN_BINDINGS(PSI_Client) {
+  namespace stage_profile = private_set_intersection::stage_profile;
   using absl::StatusOr;
   using emscripten::optional_override;
   using private_set_intersection::CipherSuite;
@@ -164,23 +166,30 @@ EMSCRIPTEN_BINDINGS(PSI_Client) {
                 optional_override([](const PsiClient& self,
                                      const emscripten::val& byte_array,
                                      const emscripten::val& progress_ptr) {
-                  std::vector<std::string> string_vector;
-                  const std::size_t l = byte_array["length"].as<std::size_t>();
-                  string_vector.reserve(l);
+                  stage_profile::Begin();
+                  emscripten::val result = [&]() {
+                    std::vector<std::string> string_vector;
+                    const std::size_t l =
+                        byte_array["length"].as<std::size_t>();
+                    string_vector.reserve(l);
 
-                  for (std::size_t i = 0; i < l; ++i) {
-                    string_vector.push_back(byte_array[i].as<std::string>());
-                  }
+                    for (std::size_t i = 0; i < l; ++i) {
+                      string_vector.push_back(byte_array[i].as<std::string>());
+                    }
+                    stage_profile::Mark(stage_profile::kInput);
 
-                  StatusOr<psi_proto::Request> request;
-                  auto status = self.CreateRequest(
-                      string_vector, ProgressPointer(progress_ptr));
-                  if (status.ok()) {
-                    request = *status;
-                  } else {
-                    request = status.status();
-                  }
-                  return ToSerializedJSObject(request);
+                    StatusOr<psi_proto::Request> request;
+                    auto status = self.CreateRequest(
+                        string_vector, ProgressPointer(progress_ptr));
+                    if (status.ok()) {
+                      request = *status;
+                    } else {
+                      request = status.status();
+                    }
+                    return ToSerializedJSObject(request);
+                  }();
+                  stage_profile::Mark(stage_profile::kCleanup);
+                  return result;
                 }))
       .function(
           "GetIntersection",
@@ -188,44 +197,55 @@ EMSCRIPTEN_BINDINGS(PSI_Client) {
                                const emscripten::val& server_setup_array,
                                const emscripten::val& server_response_array,
                                const emscripten::val& progress_ptr) {
-            const std::size_t server_setup_length =
-                server_setup_array["length"].as<std::size_t>();
-            std::string server_setup_string(server_setup_length, '\0');
-            for (std::size_t i = 0; i < server_setup_length; i++) {
-              server_setup_string[i] = server_setup_array[i].as<std::uint8_t>();
-            }
+            stage_profile::Begin();
+            emscripten::val js_result = [&]() {
+              const std::size_t server_setup_length =
+                  server_setup_array["length"].as<std::size_t>();
+              std::string server_setup_string(server_setup_length, '\0');
+              for (std::size_t i = 0; i < server_setup_length; i++) {
+                server_setup_string[i] =
+                    server_setup_array[i].as<std::uint8_t>();
+              }
 
-            const std::size_t server_response_length =
-                server_response_array["length"].as<std::size_t>();
-            std::string server_response_string(server_response_length, '\0');
-            for (std::size_t i = 0; i < server_response_length; i++) {
-              server_response_string[i] =
-                  server_response_array[i].as<std::uint8_t>();
-            }
+              const std::size_t server_response_length =
+                  server_response_array["length"].as<std::size_t>();
+              std::string server_response_string(server_response_length, '\0');
+              for (std::size_t i = 0; i < server_response_length; i++) {
+                server_response_string[i] =
+                    server_response_array[i].as<std::uint8_t>();
+              }
+              stage_profile::Mark(stage_profile::kInput);
 
-            psi_proto::ServerSetup server_setup;
-            server_setup.ParseFromString(server_setup_string);
-            psi_proto::Response server_response;
-            server_response.ParseFromString(server_response_string);
+              psi_proto::ServerSetup server_setup;
+              server_setup.ParseFromString(server_setup_string);
+              psi_proto::Response server_response;
+              server_response.ParseFromString(server_response_string);
+              stage_profile::Mark(stage_profile::kParse);
 
-            // We need to convert to a JS array explicitly because JS
-            // doesn't know about vector<int64_t>.
-            StatusOr<emscripten::val> result;
-            const auto status = self.GetIntersection(
-                server_setup, server_response, ProgressPointer(progress_ptr));
-            if (status.ok()) {
-              // Convert int64_t to int32_t for JS
-              const std::vector<std::int64_t> unsupported_result = *status;
-              const std::vector<std::int32_t> supported_result(
-                  unsupported_result.begin(), unsupported_result.end());
-              // Convert vector to JS array
-              emscripten::val array = emscripten::val::array(
-                  supported_result.begin(), supported_result.end());
-              result = StatusOr<emscripten::val>(array);
-            } else {
-              result = status.status();
-            }
-            return ToJSObject(result);
+              // We need to convert to a JS array explicitly because JS
+              // doesn't know about vector<int64_t>.
+              StatusOr<emscripten::val> result;
+              const auto status = self.GetIntersection(
+                  server_setup, server_response, ProgressPointer(progress_ptr));
+              stage_profile::Mark(stage_profile::kIntersect);
+              if (status.ok()) {
+                // Convert int64_t to int32_t for JS
+                const std::vector<std::int64_t> unsupported_result = *status;
+                const std::vector<std::int32_t> supported_result(
+                    unsupported_result.begin(), unsupported_result.end());
+                // Convert vector to JS array
+                emscripten::val array = emscripten::val::array(
+                    supported_result.begin(), supported_result.end());
+                result = StatusOr<emscripten::val>(array);
+              } else {
+                result = status.status();
+              }
+              emscripten::val out = ToJSObject(result);
+              stage_profile::Mark(stage_profile::kOutput);
+              return out;
+            }();
+            stage_profile::Mark(stage_profile::kCleanup);
+            return js_result;
           }))
       .function(
           "GetAssociationTable",

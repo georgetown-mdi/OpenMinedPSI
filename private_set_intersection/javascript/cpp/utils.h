@@ -7,6 +7,7 @@
 
 #include "absl/status/statusor.h"
 #include "emscripten/val.h"
+#include "private_set_intersection/cpp/stage_profile.h"
 
 namespace private_set_intersection {
 
@@ -67,12 +68,16 @@ inline emscripten::val ToJSStatus(const absl::Status& status) {
 
 template <typename T>
 emscripten::val ToSerializedJSObject(absl::StatusOr<T> statusor) {
+  namespace stage_profile = private_set_intersection::stage_profile;
   auto result = emscripten::val::object();
   if (statusor.ok()) {
+    stage_profile::Mark(stage_profile::kProto);
     const T protobuf = *statusor;
+    stage_profile::Mark(stage_profile::kProto);
     const size_t size = protobuf.ByteSizeLong();
     std::vector<std::uint8_t> byte_vector(size);
     protobuf.SerializeToArray(byte_vector.data(), size);
+    stage_profile::Mark(stage_profile::kSerialize);
     // Return the serialized protobuf as a Uint8Array rather than a plain JS
     // array. emscripten::val::array boxes every byte as a JS number, so a
     // multi-MB ServerSetup became a multi-million-element array that
@@ -86,6 +91,7 @@ emscripten::val ToSerializedJSObject(absl::StatusOr<T> statusor) {
             .new_(emscripten::typed_memory_view(size, byte_vector.data()));
     result.set("Value", byte_array);
     result.set("Status", emscripten::val::null());
+    stage_profile::Mark(stage_profile::kOutput);
   } else {
     result.set("Value", emscripten::val::null());
     auto status = emscripten::val::object();

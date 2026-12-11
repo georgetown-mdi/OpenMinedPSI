@@ -14,7 +14,12 @@
 # worker_threads teardown -- where Node dlcloses the addon before the OS thread
 # exits -- does not fire that destructor against unmapped code (SIGSEGV). See
 # private_set_intersection/napi/psi_napi.cpp.
+#
+# boringssl_bench_affine_batch.patch (bench only, never merged) adds
+# EC_bench_points_to_affine, which reaches BoringSSL's internal batched
+# Jacobian-to-affine conversion for the primitive microbench.
 exports_files([
+    "boringssl_bench_affine_batch.patch",
     "boringssl_openssl_thread_stop.patch",
     "rules_swift_windows_toolchain.patch",
 ])

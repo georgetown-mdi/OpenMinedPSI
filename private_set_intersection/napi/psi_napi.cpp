@@ -48,12 +48,17 @@
 #include "private_set_intersection/cpp/commutative_cipher.h"
 #include "private_set_intersection/cpp/datastructure/datastructure.h"
 #include "private_set_intersection/cpp/package.h"
+#include "private_set_intersection/cpp/parallel_ec.h"
+#include "private_set_intersection/cpp/primitive_bench.h"
 #include "private_set_intersection/cpp/psi_client.h"
 #include "private_set_intersection/cpp/psi_match.h"
 #include "private_set_intersection/cpp/psi_server.h"
+#include "private_set_intersection/cpp/stage_profile.h"
 #include "private_set_intersection/proto/psi.pb.h"
 
 namespace {
+
+namespace stage_profile = ::private_set_intersection::stage_profile;
 
 using ::private_set_intersection::CipherSuite;
 using ::private_set_intersection::CipherSuiteFromId;
@@ -108,9 +113,14 @@ Napi::Uint8Array ToUint8Array(Napi::Env env, const std::string& bytes) {
 template <typename Proto>
 Napi::Value SerializedOk(Napi::Env env, const Proto& proto) {
   const size_t size = proto.ByteSizeLong();
+  stage_profile::Mark(stage_profile::kSerialize);
   Napi::Uint8Array bytes = Napi::Uint8Array::New(env, size);
+  stage_profile::Mark(stage_profile::kOutput);
   proto.SerializeToArray(bytes.Data(), static_cast<int>(size));
-  return MakeOk(env, bytes);
+  stage_profile::Mark(stage_profile::kSerialize);
+  Napi::Value result = MakeOk(env, bytes);
+  stage_profile::Mark(stage_profile::kOutput);
+  return result;
 }
 
 std::vector<std::string> ToStringVector(const Napi::Array& array) {
@@ -251,7 +261,9 @@ class PsiServerWrap : public Napi::ObjectWrap<PsiServerWrap> {
                           absl::StatusOr<std::unique_ptr<PsiServer>> server);
 
   Napi::Value CreateSetupMessage(const Napi::CallbackInfo& info);
+  Napi::Value CreateSetupMessageImpl(const Napi::CallbackInfo& info);
   Napi::Value ProcessRequest(const Napi::CallbackInfo& info);
+  Napi::Value ProcessRequestImpl(const Napi::CallbackInfo& info);
   Napi::Value GetPrivateKeyBytes(const Napi::CallbackInfo& info);
   Napi::Value Delete(const Napi::CallbackInfo& info);
 
@@ -348,12 +360,21 @@ Napi::Value PsiServerWrap::CreateFromKeyAndSuite(
 }
 
 Napi::Value PsiServerWrap::CreateSetupMessage(const Napi::CallbackInfo& info) {
+  stage_profile::Begin();
+  Napi::Value result = CreateSetupMessageImpl(info);
+  stage_profile::Mark(stage_profile::kCleanup);
+  return result;
+}
+
+Napi::Value PsiServerWrap::CreateSetupMessageImpl(
+    const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   if (ThrowIfDeleted(env, server_.get(), "PsiServer")) return env.Undefined();
   const double fpr = info[0].As<Napi::Number>().DoubleValue();
   const int64_t num_client_inputs = info[1].As<Napi::Number>().Int64Value();
   const std::vector<std::string> inputs =
       ToStringVector(info[2].As<Napi::Array>());
+  stage_profile::Mark(stage_profile::kInput);
   const DataStructure ds =
       static_cast<DataStructure>(info[3].As<Napi::Number>().Int32Value());
   // Optional and nullish-tolerant, mirroring ProgressSlot: an absent or
@@ -380,8 +401,11 @@ Napi::Value PsiServerWrap::CreateSetupMessage(const Napi::CallbackInfo& info) {
   }
 
   const size_t size = setup->ByteSizeLong();
+  stage_profile::Mark(stage_profile::kSerialize);
   Napi::Uint8Array bytes = Napi::Uint8Array::New(env, size);
+  stage_profile::Mark(stage_profile::kOutput);
   setup->SerializeToArray(bytes.Data(), static_cast<int>(size));
+  stage_profile::Mark(stage_profile::kSerialize);
 
   Napi::Object result = Napi::Object::New(env);
   result.Set("Value", bytes);
@@ -389,13 +413,22 @@ Napi::Value PsiServerWrap::CreateSetupMessage(const Napi::CallbackInfo& info) {
   if (include_permutation && ds == DataStructure::Raw) {
     result.Set("Permutation", ToNumberArray(env, *permutation));
   }
+  stage_profile::Mark(stage_profile::kOutput);
   return result;
 }
 
 Napi::Value PsiServerWrap::ProcessRequest(const Napi::CallbackInfo& info) {
+  stage_profile::Begin();
+  Napi::Value result = ProcessRequestImpl(info);
+  stage_profile::Mark(stage_profile::kCleanup);
+  return result;
+}
+
+Napi::Value PsiServerWrap::ProcessRequestImpl(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   if (ThrowIfDeleted(env, server_.get(), "PsiServer")) return env.Undefined();
   const std::string request_bytes = ToByteString(info[0]);
+  stage_profile::Mark(stage_profile::kInput);
   int32_t* progress = ProgressSlot(info, 1);
   psi_proto::Request request;
   if (!request.ParseFromArray(request_bytes.data(),
@@ -403,6 +436,7 @@ Napi::Value PsiServerWrap::ProcessRequest(const Napi::CallbackInfo& info) {
     return MakeError(
         env, absl::InvalidArgumentError("failed to parse client request"));
   }
+  stage_profile::Mark(stage_profile::kParse);
   absl::StatusOr<psi_proto::Response> response =
       server_->ProcessRequest(request, progress);
   if (!response.ok()) {
@@ -442,7 +476,9 @@ class PsiClientWrap : public Napi::ObjectWrap<PsiClientWrap> {
                           absl::StatusOr<std::unique_ptr<PsiClient>> client);
 
   Napi::Value CreateRequest(const Napi::CallbackInfo& info);
+  Napi::Value CreateRequestImpl(const Napi::CallbackInfo& info);
   Napi::Value GetIntersection(const Napi::CallbackInfo& info);
+  Napi::Value GetIntersectionImpl(const Napi::CallbackInfo& info);
   Napi::Value GetAssociationTable(const Napi::CallbackInfo& info);
   Napi::Value GetIntersectionSize(const Napi::CallbackInfo& info);
   Napi::Value CreateMatch(const Napi::CallbackInfo& info);
@@ -549,10 +585,18 @@ Napi::Value PsiClientWrap::CreateFromKeyAndSuite(
 }
 
 Napi::Value PsiClientWrap::CreateRequest(const Napi::CallbackInfo& info) {
+  stage_profile::Begin();
+  Napi::Value result = CreateRequestImpl(info);
+  stage_profile::Mark(stage_profile::kCleanup);
+  return result;
+}
+
+Napi::Value PsiClientWrap::CreateRequestImpl(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   if (ThrowIfDeleted(env, client_.get(), "PsiClient")) return env.Undefined();
   const std::vector<std::string> inputs =
       ToStringVector(info[0].As<Napi::Array>());
+  stage_profile::Mark(stage_profile::kInput);
   int32_t* progress = ProgressSlot(info, 1);
   absl::StatusOr<psi_proto::Request> request =
       client_->CreateRequest(inputs, progress);
@@ -568,23 +612,34 @@ bool PsiClientWrap::ParseSetupAndResponse(const Napi::CallbackInfo& info,
                                           Napi::Value* error) {
   Napi::Env env = info.Env();
   const std::string setup_bytes = ToByteString(info[0]);
+  stage_profile::Mark(stage_profile::kInput);
   if (!setup->ParseFromArray(setup_bytes.data(),
                              static_cast<int>(setup_bytes.size()))) {
     *error = MakeError(
         env, absl::InvalidArgumentError("failed to parse server setup"));
     return false;
   }
+  stage_profile::Mark(stage_profile::kParse);
   const std::string response_bytes = ToByteString(info[1]);
+  stage_profile::Mark(stage_profile::kInput);
   if (!response->ParseFromArray(response_bytes.data(),
                                 static_cast<int>(response_bytes.size()))) {
     *error = MakeError(
         env, absl::InvalidArgumentError("failed to parse server response"));
     return false;
   }
+  stage_profile::Mark(stage_profile::kParse);
   return true;
 }
 
 Napi::Value PsiClientWrap::GetIntersection(const Napi::CallbackInfo& info) {
+  stage_profile::Begin();
+  Napi::Value result = GetIntersectionImpl(info);
+  stage_profile::Mark(stage_profile::kCleanup);
+  return result;
+}
+
+Napi::Value PsiClientWrap::GetIntersectionImpl(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   if (ThrowIfDeleted(env, client_.get(), "PsiClient")) return env.Undefined();
   psi_proto::ServerSetup setup;
@@ -595,10 +650,13 @@ Napi::Value PsiClientWrap::GetIntersection(const Napi::CallbackInfo& info) {
   }
   absl::StatusOr<std::vector<int64_t>> intersection =
       client_->GetIntersection(setup, response, ProgressSlot(info, 2));
+  stage_profile::Mark(stage_profile::kIntersect);
   if (!intersection.ok()) {
     return MakeError(env, intersection.status());
   }
-  return MakeOk(env, ToNumberArray(env, *intersection));
+  Napi::Value result = MakeOk(env, ToNumberArray(env, *intersection));
+  stage_profile::Mark(stage_profile::kOutput);
+  return result;
 }
 
 Napi::Value PsiClientWrap::GetAssociationTable(const Napi::CallbackInfo& info) {
@@ -843,6 +901,36 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
         return Napi::String::New(info.Env(), std::string(Package::kVersion));
       }));
   exports.Set("Package", package);
+
+  // Bench only (spike/data-path-time, never merged): the entry points
+  // scripts/data-path-bench.mjs drives, under the names the bench WebAssembly
+  // module gives them (javascript/cpp/bench.cpp).
+  exports.Set("benchPrimitives",
+              Napi::Function::New(env, [](const Napi::CallbackInfo& info) {
+                return Napi::String::New(
+                    info.Env(), private_set_intersection::RunPrimitiveBench(
+                                    info[0].As<Napi::String>().Utf8Value(),
+                                    info[1].As<Napi::Number>().Int32Value(),
+                                    info[2].As<Napi::Number>().Int32Value(),
+                                    info[3].As<Napi::Number>().Int32Value()));
+              }));
+  exports.Set("benchProfileEnable",
+              Napi::Function::New(env, [](const Napi::CallbackInfo& info) {
+                stage_profile::SetEnabled(info[0].ToBoolean().Value());
+              }));
+  exports.Set("benchProfileReset",
+              Napi::Function::New(env, [](const Napi::CallbackInfo&) {
+                stage_profile::Reset();
+              }));
+  exports.Set("benchProfileRead",
+              Napi::Function::New(env, [](const Napi::CallbackInfo& info) {
+                return Napi::String::New(info.Env(), stage_profile::ToJson());
+              }));
+  exports.Set("benchSetMaxThreads",
+              Napi::Function::New(env, [](const Napi::CallbackInfo& info) {
+                private_set_intersection::SetMaxThreads(
+                    info[0].As<Napi::Number>().Int32Value());
+              }));
 
   return exports;
 }

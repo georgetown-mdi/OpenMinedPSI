@@ -26,9 +26,12 @@
 #include "private_set_intersection/cpp/datastructure/raw.h"
 #include "private_set_intersection/cpp/parallel_ec.h"
 #include "private_set_intersection/cpp/progress.h"
+#include "private_set_intersection/cpp/stage_profile.h"
 #include "private_set_intersection/proto/psi.pb.h"
 
 namespace private_set_intersection {
+
+using stage_profile::Mark;
 
 /**
  * @brief Construct a new Psi Client:: Psi Client object
@@ -104,6 +107,7 @@ StatusOr<psi_proto::Request> PsiClient::CreateRequest(
     counter.Increment();
   }
 #endif
+  Mark(stage_profile::kLoop);
 
   // Create a request protobuf
   psi_proto::Request request;
@@ -115,6 +119,11 @@ StatusOr<psi_proto::Request> PsiClient::CreateRequest(
   for (int64_t i = 0; i < input_size; i++) {
     request.add_encrypted_elements(encrypted_inputs[i]);
   }
+  Mark(stage_profile::kProto);
+  {
+    std::vector<std::string> freed = std::move(encrypted_inputs);
+  }
+  Mark(stage_profile::kCleanup);
 
   return request;
 }
@@ -205,13 +214,18 @@ StatusOr<std::vector<int64_t>> PsiClient::ProcessResponse(
   ResetProgress(progress);
   std::vector<std::string> decrypted;
 #if defined(PSI_ENABLE_THREADS) && !defined(__EMSCRIPTEN__)
-  std::vector<std::string> response_elements(response_array.begin(),
-                                             response_array.end());
-  if (absl::Status status = DecryptElements(ec_cipher_.get(), response_elements,
-                                            &decrypted, progress);
-      !status.ok()) {
-    return status;
+  {
+    std::vector<std::string> response_elements(response_array.begin(),
+                                               response_array.end());
+    Mark(stage_profile::kProto);
+    if (absl::Status status = DecryptElements(
+            ec_cipher_.get(), response_elements, &decrypted, progress);
+        !status.ok()) {
+      return status;
+    }
+    Mark(stage_profile::kLoop);
   }
+  Mark(stage_profile::kCleanup);
 #else
   const std::int64_t response_size =
       static_cast<std::int64_t>(response_array.size());
@@ -223,13 +237,21 @@ StatusOr<std::vector<int64_t>> PsiClient::ProcessResponse(
     decrypted.push_back(element);
     counter.Increment();
   }
+  Mark(stage_profile::kLoop);
 #endif
 
   switch (server_setup.data_structure_case()) {
     case psi_proto::ServerSetup::DataStructureCase::kRaw: {
       // Decode raw from the server setup.
       ASSIGN_OR_RETURN(auto container, Raw::CreateFromProtobuf(server_setup));
-      return container->Intersect(absl::MakeConstSpan(decrypted));
+      Mark(stage_profile::kContainer);
+      std::vector<int64_t> intersection =
+          container->Intersect(absl::MakeConstSpan(decrypted));
+      Mark(stage_profile::kIntersect);
+      container.reset();
+      decrypted = std::vector<std::string>();
+      Mark(stage_profile::kCleanup);
+      return intersection;
     }
     case psi_proto::ServerSetup::DataStructureCase::kGcs: {
       // Decode GCS from the server setup.
