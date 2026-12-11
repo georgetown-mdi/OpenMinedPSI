@@ -6,11 +6,10 @@
 
 # PSI - JavaScript
 
-Private Set Intersection protocol based on ECDH, Bloom Filters, and Golomb
-Compressed Sets. The goal of this library is to allow a server to compute and
-return the intersection or intersection size (cardinality) from a set on the
-server and a set from a client without the server learning anything about the
-client's set.
+Private Set Intersection protocol based on ECDH. The goal of this library is to
+allow a server to compute and return the intersection or intersection size
+(cardinality) from a set on the server and a set from a client without the
+server learning anything about the client's set.
 
 - 💾 Low memory footprint
 - 🚀 Fastest implementation using WebAssembly
@@ -95,7 +94,7 @@ const PSI = require('@openmined/psi.js')
   const psi = await PSI()
 
   // Define mutually agreed upon parameters for both client and server
-  const fpr = 0.001 // false positive rate (0.1%)
+  const fpr = 0 // ignored: the setup has no false positives
   const numClientElements = 10 // Size of the client set to check
   const numTotalElements = 100 // Maximum size of the server set
   const revealIntersection = false // Allows to reveal the intersection (true)
@@ -120,24 +119,13 @@ const PSI = require('@openmined/psi.js')
   )
 
   // Create the setup message that will later
-  // be used to compute the intersection. By default,
-  // this function will use Golomb Compressed Sets (GCS).
-  // You may pass in an extra argument at the end to pick
-  // the bloom filter option.
+  // be used to compute the intersection.
   const serverSetup = server.createSetupMessage(
     fpr,
     numClientElements,
     serverInputs
-    // psi.dataStructure.GCS // This is the default and can omitted
+    // psi.dataStructure.Raw // The only one; the default
   )
-
-  // Example with regular bloom filter
-  // const serverSetup = server.createSetupMessage(
-  //   fpr,
-  //   numClientElements,
-  //   serverInputs,
-  //   psi.dataStructure.BloomFilter
-  // )
 
   /******************
    *** 2. Client ****

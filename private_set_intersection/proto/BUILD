@@ -15,10 +15,6 @@
 #
 load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("@rules_go//go:def.bzl", "go_library")
-load("@rules_proto_grpc_go//:defs.bzl", "go_proto_library")
-load("@rules_proto_grpc_python//:defs.bzl", "python_proto_library")
-load("@rules_rust//proto/protobuf:defs.bzl", "rust_proto_library")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -30,32 +26,4 @@ proto_library(
 cc_proto_library(
     name = "psi_cc_proto",
     deps = [":psi_proto"],
-)
-
-go_proto_library(
-    name = "psi_go_proto",
-    importpath = "github.com/openmined/psi/pb",
-    protos = [":psi_proto"],
-)
-
-rust_proto_library(
-    name = "psi_rust_proto",
-    deps = [":psi_proto"],
-)
-
-python_proto_library(
-    name = "psi_python_proto",
-    protos = [":psi_proto"],
-)
-
-go_proto_library(
-    name = "psi_proto_go_proto",
-    importpath = "private_set_intersection/proto",
-    protos = [":psi_proto"],
-)
-
-go_library(
-    name = "proto",
-    embed = [":psi_proto_go_proto"],
-    importpath = "private_set_intersection/proto",
 )

@@ -29,32 +29,6 @@ const DataStructureConstructor = (library: psi.Library): psi.DataStructure => {
        * @typedef {DataStructure.Raw} DataStructure.Raw
        */
       return DataStructure.Raw
-    },
-    /**
-     * Get the 'GCS' enum
-     *
-     * @function
-     * @name DataStructure.GCS
-     * @type {DataStructure.GCS}
-     */
-    get GCS(): psi.DataStructure {
-      /**
-       * @typedef {DataStructure.GCS} DataStructure.GCS
-       */
-      return DataStructure.GCS
-    },
-    /**
-     * Get the 'BloomFilter' enum
-     *
-     * @function
-     * @name DataStructure.BloomFilter
-     * @type {DataStructure.BloomFilter}
-     */
-    get BloomFilter(): psi.DataStructure {
-      /**
-       * @typedef {DataStructure.BloomFilter} DataStructure.BloomFilter
-       */
-      return DataStructure.BloomFilter
     }
   }
 }

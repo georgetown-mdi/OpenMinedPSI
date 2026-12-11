@@ -16,20 +16,17 @@
 #ifndef PRIVATE_SET_INTERSECTION_CPP_DATASTRUCTURE_H_
 #define PRIVATE_SET_INTERSECTION_CPP_DATASTRUCTURE_H_
 
-#ifdef __cplusplus
+#include <cstdint>
+
 namespace private_set_intersection {
-extern "C" {
-#endif
 
-typedef enum DataStructure {
+// The setup's container. Raw is the only one: the engine refuses any other
+// value a binding passes in, and the fixed underlying type keeps that value
+// defined after the cast.
+enum DataStructure : int32_t {
   Raw = 0,
-  Gcs = 1,
-  BloomFilter = 2,
-} datastructure_t;
+};
 
-#ifdef __cplusplus
-}
-}
-#endif
+}  // namespace private_set_intersection
 
 #endif  // PRIVATE_SET_INTERSECTION_CPP_DATASTRUCTURE_H_

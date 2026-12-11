@@ -15,7 +15,6 @@
 #   keeping -std=c++17 off the Windows command line drops that per-unit D9002 noise
 #   without changing the standard actually compiled against.
 common --enable_platform_specific_config
-build --experimental_isolated_extension_usages
 build:linux --cxxopt="-std=c++17" --copt="-w"
 build:macos --cxxopt="-std=c++17" --copt="-w"
 

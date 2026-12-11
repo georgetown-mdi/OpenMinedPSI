@@ -34,27 +34,17 @@ using absl::StatusOr;
 // client learns the size of the intersection of both datasets, while no party
 // learns anything beyond that (cardinality mode).
 //
-// This container selected in this PSI library can introduce a small
-// false-positive rate (i.e., the reported cardinality will be slightly larger
-// than the actual cardinality. This false-positive rate can be tuned by the
-// server.
-//
 // The protocol works as follows.
 //
 // 1. Setup phase
 //
 // The server encrypts all its elements x under a commutative encryption scheme,
 // computing `H(x)^s` where `s` is its secret key. The encrypted elements are
-// then inserted in a Bloom filter, which is sent to the client in the form of a
-// serialized protobuf. The example `BloomFilter` container protobuf has the
-// following form:
+// sorted and sent to the client in the `raw` field of a serialized protobuf:
 //
 //   {
-//     "num_hash_functions": <int>,
-//     "bits": <string>
+//     "raw": { "encrypted_elements": [ H(x_1)^s, H(x_2)^s, ... ] }
 //   }
-//
-// Here, `bits` is a binary string.
 //
 // 2. Client request
 //
@@ -90,8 +80,8 @@ using absl::StatusOr;
 //
 // The client decrypts each element received from the server's response using
 // its secret key `c`, computing `(H(x)^(cs))^(1/c) = H(x)^s`. It then checks if
-// each element is present in the Bloom filter, and reports the number of
-// matches as the intersection size.
+// each element is present in the setup, and reports the number of matches as
+// the intersection size.
 class PsiClient {
  public:
   PsiClient() = delete;
@@ -131,16 +121,15 @@ class PsiClient {
 
   // Processes the server's response and returns the intersection of the client
   // and server inputs. Use this function if this instance was created with
-  // `reveal_intersection = true`. The first argument, `server_setup`, is a
-  // bloom filter that encodes encrypted server elements and is sent by the
-  // server in a setup phase. The second argument, `server_response`, is the
-  // response received from the server after sending the result of
-  // `CreateRequest`.
+  // `reveal_intersection = true`. The first argument, `server_setup`, holds
+  // the encrypted server elements and is sent by the server in a setup phase.
+  // The second argument, `server_response`, is the response received from the
+  // server after sending the result of `CreateRequest`.
   //
   // Note that the intersections are returned in arbitrary order.
   //
-  // Returns INVALID_ARGUMENT if any input messages are malformed, or INTERNAL
-  // if decryption fails.
+  // Returns INVALID_ARGUMENT if any input messages are malformed or the setup
+  // is not a Raw data structure, or INTERNAL if decryption fails.
   StatusOr<std::vector<int64_t>> GetIntersection(
       const psi_proto::ServerSetup& server_setup,
       const psi_proto::Response& server_response,
@@ -187,7 +176,7 @@ class PsiClient {
       bool reveal_intersection);
 
   // Processes the `server_response` and returns the indices that are present in
-  // the bloom filter encoded by `server_setup`. This method is called by
+  // `server_setup`. This method is called by
   // GetIntersection and GetIntersectionSize internally.
   StatusOr<std::vector<int64_t>> ProcessResponse(
       const psi_proto::ServerSetup& server_setup,

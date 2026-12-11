@@ -759,11 +759,6 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   Napi::Object data_structure = Napi::Object::New(env);
   data_structure.Set(
       "Raw", Napi::Number::New(env, static_cast<int>(DataStructure::Raw)));
-  data_structure.Set(
-      "GCS", Napi::Number::New(env, static_cast<int>(DataStructure::Gcs)));
-  data_structure.Set(
-      "BloomFilter",
-      Napi::Number::New(env, static_cast<int>(DataStructure::BloomFilter)));
   exports.Set("DataStructure", data_structure);
 
   Napi::Object package = Napi::Object::New(env);

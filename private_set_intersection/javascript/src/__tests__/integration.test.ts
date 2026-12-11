@@ -78,17 +78,7 @@ describe('PSI Integration', () => {
   test('should compute the intersection', async () => {
     ;[
       { revealIntersection: true, dataStructure: psi.dataStructure.Raw },
-      { revealIntersection: true, dataStructure: psi.dataStructure.GCS },
-      {
-        revealIntersection: true,
-        dataStructure: psi.dataStructure.BloomFilter
-      },
-      { revealIntersection: false, dataStructure: psi.dataStructure.Raw },
-      { revealIntersection: false, dataStructure: psi.dataStructure.GCS },
-      {
-        revealIntersection: false,
-        dataStructure: psi.dataStructure.BloomFilter
-      }
+      { revealIntersection: false, dataStructure: psi.dataStructure.Raw }
     ].forEach(({ revealIntersection, dataStructure }) => {
       const client = psi.client!.createWithNewKey(revealIntersection)
       const server = psi.server!.createWithNewKey(revealIntersection)

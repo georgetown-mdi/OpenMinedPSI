@@ -85,8 +85,8 @@ const ClientConstructor = (instance: psi.Client): Client => {
 
     /**
      * Processes the server's response and returns the PSI intersection. The first
-     * argument, `setup`, is a bloom filter that encodes encrypted server
-     * elements and is sent by the server in a setup phase. The second argument,
+     * argument, `setup`, holds the encrypted server elements and is sent by
+     * the server in a setup phase. The second argument,
      * `response`, is the response received from the server after sending
      * the result of `createRequest`.
      *
@@ -142,8 +142,8 @@ const ClientConstructor = (instance: psi.Client): Client => {
 
     /**
      * Processes the server's response and returns the PSI cardinality. The first
-     * argument, `setup`, is a bloom filter that encodes encrypted server
-     * elements and is sent by the server in a setup phase. The second argument,
+     * argument, `setup`, holds the encrypted server elements and is sent by
+     * the server in a setup phase. The second argument,
      * `response`, is the response received from the server after sending
      * the result of `createRequest`.
      *

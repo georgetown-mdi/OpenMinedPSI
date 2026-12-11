@@ -271,6 +271,34 @@ describe.each(backends)('PSI Match (%s)', (_name, load, enabled) => {
     round.client.delete()
   })
 
+  run('the library refuses a setup that is not Raw', () => {
+    const round = makeRound(psiLib, true, 3, 3)
+    const gcs = new ServerSetup()
+    const gcsInfo = new ServerSetup.GCSInfo()
+    gcsInfo.setDiv(1)
+    gcsInfo.setHashRange(100)
+    gcsInfo.setBits(Uint8Array.from([1, 2, 3]))
+    gcs.setGcs(gcsInfo)
+    const bloomFilter = new ServerSetup()
+    const bloomFilterInfo = new ServerSetup.BloomFilterInfo()
+    bloomFilterInfo.setNumHashFunctions(1)
+    bloomFilterInfo.setBits(Uint8Array.from([1, 2, 3]))
+    bloomFilter.setBloomFilter(bloomFilterInfo)
+    for (const setup of [gcs, bloomFilter, new ServerSetup()]) {
+      const bytes = setup.serializeBinary()
+      const refused = 'server setup is not a Raw data structure'
+      expect(() =>
+        round.client.getIntersection(
+          psiLib.serverSetup.deserializeBinary(bytes),
+          psiLib.response.deserializeBinary(round.response)
+        )
+      ).toThrow(refused)
+      expect(() => librarySize(psiLib, round, bytes)).toThrow(refused)
+      expect(() => libraryTable(psiLib, round, bytes)).toThrow(refused)
+    }
+    round.client.delete()
+  })
+
   run('refuses calls out of order', () => {
     const round = makeRound(psiLib, true, 5, 5)
     const early = round.client.createMatch()

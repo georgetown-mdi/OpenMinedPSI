@@ -23,8 +23,6 @@
 #include "absl/strings/escaping.h"
 #include "absl/strings/str_cat.h"
 #include "openssl/obj_mac.h"
-#include "private_set_intersection/cpp/datastructure/bloom_filter.h"
-#include "private_set_intersection/cpp/datastructure/gcs.h"
 #include "private_set_intersection/cpp/datastructure/raw.h"
 #include "private_set_intersection/cpp/parallel_ec.h"
 #include "private_set_intersection/cpp/progress.h"
@@ -89,24 +87,24 @@ StatusOr<std::unique_ptr<PsiServer>> PsiServer::CreateFromKey(
 }
 
 /**
- * @brief Create a server setup message containing the chosen data structure,
- * based on the provided parameters.
+ * @brief Create a server setup message holding the encrypted inputs in a Raw
+ * container.
  *
- * @param fpr A double representing the false positive rate of the chosen data
- * structure (This is ignored for the `Raw` datastructure)
- * @param num_client_inputs The number of client inputs to the PSI protocol
+ * @param fpr Ignored
+ * @param num_client_inputs Ignored
  * @param inputs The server inputs to the PSI protocol
- * @param ds A datastructure enum indicating the type of data structure to use
- * for the PSI protocol
+ * @param ds Must be DataStructure::Raw
  * @return StatusOr<psi_proto::ServerSetup>
  */
 StatusOr<psi_proto::ServerSetup> PsiServer::CreateSetupMessage(
-    double fpr, int64_t num_client_inputs, absl::Span<const std::string> inputs,
-    DataStructure ds, std::vector<std::size_t>* sorting_permutation,
-    int32_t* progress) const {
+    double /*fpr*/, int64_t /*num_client_inputs*/,
+    absl::Span<const std::string> inputs, DataStructure ds,
+    std::vector<std::size_t>* sorting_permutation, int32_t* progress) const {
+  if (ds != DataStructure::Raw) {
+    return absl::InvalidArgumentError(
+        "only the Raw data structure is supported");
+  }
   auto num_inputs = static_cast<int64_t>(inputs.size());
-  // Correct fpr to account for multiple client queries.
-  double corrected_fpr = fpr / num_client_inputs;
   ResetProgress(progress);
   std::vector<std::string> encrypted;
 #if defined(PSI_ENABLE_THREADS) && !defined(__EMSCRIPTEN__)
@@ -126,36 +124,9 @@ StatusOr<psi_proto::ServerSetup> PsiServer::CreateSetupMessage(
   }
 #endif
 
-  switch (ds) {
-    case DataStructure::Gcs: {
-      // Create a GCS and insert elements into it.
-      ASSIGN_OR_RETURN(auto container,
-                       GCS::Create(corrected_fpr, num_client_inputs,
-                                   absl::MakeConstSpan(encrypted)));
-
-      // Return the GCS as a Protobuf
-      return container->ToProtobuf();
-    }
-    case DataStructure::BloomFilter: {
-      // Create a Bloom Filter and insert elements into it.
-      ASSIGN_OR_RETURN(auto container,
-                       BloomFilter::Create(corrected_fpr, num_client_inputs,
-                                           absl::MakeConstSpan(encrypted)));
-
-      // Return the Bloom Filter as a Protobuf
-      return container->ToProtobuf();
-    }
-    case DataStructure::Raw: {
-      // Create a Raw container and insert elements into it.
-      ASSIGN_OR_RETURN(auto container,
-                       Raw::Create(std::move(encrypted), sorting_permutation));
-
-      // Return the Raw container as a Protobuf
-      return container->ToProtobuf();
-    }
-    default:
-      return absl::InvalidArgumentError("Impossible");
-  }
+  ASSIGN_OR_RETURN(auto container,
+                   Raw::Create(std::move(encrypted), sorting_permutation));
+  return container->ToProtobuf();
 }
 
 /**

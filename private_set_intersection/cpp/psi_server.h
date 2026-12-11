@@ -62,36 +62,18 @@ class PsiServer {
   // Creates a setup message from the server's dataset to be sent to the client.
   // The setup message is a set containing `H(x)^s` for each element `x` in
   // `inputs`, where `s` is the server's secret key. The setup is sent to the
-  // client as a serialized protobuf with the following form:
+  // client as a serialized protobuf holding the encrypted values sorted, in its
+  // `raw` field. `fpr` and `num_client_inputs` are ignored.
   //
-  //   {
-  //     "num_hash_functions": <int>,
-  //     "bits": <string>
-  //   }
-  //
-  // `bits` is a binary string. The false-positive rate `fpr` is the probability
-  // that any query of size `num_client_inputs` will result in a false positive.
-  //
-  // By default, Golomb Compressed Sets are used as the underlying set data
-  // structure. If the number of client elements is expected to be orders of
-  // magnitude lower than the number of server elements, then Bloom Filters may
-  // be faster. Otherwise, Golomb Compressed Sets can achieve better
-  // compression, so it is better for network transfer.
-  //
-  // NOTE: If DataStructure::Raw is specified, the protocol will use raw
-  // encrypted values and intersection calculations will not have false
-  // positive. This means the `fpr` parameter is ignored, but comes at the cost
-  // of larger communication costs. Specifying DataStructure::Raw is useful if
-  // you must have correctness.
-  //
-  // Returns INTERNAL if encryption fails.
+  // Returns INVALID_ARGUMENT if `ds` is not DataStructure::Raw, and INTERNAL
+  // if encryption fails.
   // `progress`, when non-null, is a caller-owned int32 slot into which the
   // running count of encrypted elements is published (a UI hint; see
   // progress.h). It never affects the returned message.
   StatusOr<psi_proto::ServerSetup> CreateSetupMessage(
       double fpr, int64_t num_client_inputs,
       absl::Span<const std::string> inputs,
-      DataStructure ds = DataStructure::Gcs,
+      DataStructure ds = DataStructure::Raw,
       std::vector<std::size_t>* sorting_permutation = nullptr,
       int32_t* progress = nullptr) const;
 

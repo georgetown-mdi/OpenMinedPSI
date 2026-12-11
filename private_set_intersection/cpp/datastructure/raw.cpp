@@ -106,6 +106,13 @@ StatusOr<std::unique_ptr<Raw>> Raw::CreateFromProtobuf(
   if (!encoded_filter.IsInitialized()) {
     return absl::InvalidArgumentError("`ServerSetup` is corrupt!");
   }
+  // A GCS, Bloom filter or unset container would otherwise read as an empty
+  // Raw set and give an empty intersection.
+  if (encoded_filter.data_structure_case() !=
+      psi_proto::ServerSetup::DataStructureCase::kRaw) {
+    return absl::InvalidArgumentError(
+        "server setup is not a Raw data structure");
+  }
 
   std::vector<std::string> encrypted_elements(
       encoded_filter.raw().encrypted_elements().begin(),
