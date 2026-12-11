@@ -132,7 +132,7 @@ export const PSIConstructor = ({
      *   fpr,
      *   numClientElements,
      *   serverInputs,
-     *   psi.dataStructure.BloomFilter // GCS is the default
+     *   psi.dataStructure.Raw // the only one, and the default
      * )
      */
     ...{ dataStructure: dataStructureWrapper },

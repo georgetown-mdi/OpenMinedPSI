@@ -14,7 +14,7 @@ on:
   push:
     branches: [master]
   # Weekly, so a toolchain or dependency regression shows up without waiting
-  # for the next change. A scheduled run tests every language (see `changes`).
+  # for the next change. A scheduled run tests every area (see `changes`).
   schedule:
     - cron: "30 5 * * 1"
   # allow manual triggers
@@ -41,10 +41,7 @@ jobs:
     # set to filter on, so it marks every area changed.
     outputs:
       core: ${{ github.event_name == 'schedule' || steps.filter.outputs.core }}
-      go: ${{ github.event_name == 'schedule' || steps.filter.outputs.go }}
       javascript: ${{ github.event_name == 'schedule' || steps.filter.outputs.javascript }}
-      python: ${{ github.event_name == 'schedule' || steps.filter.outputs.python }}
-      rust: ${{ github.event_name == 'schedule' || steps.filter.outputs.rust }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,7 +55,6 @@ jobs:
           filters: |
             core:
               - 'private_join_and_compute/**'
-              - 'private_set_intersection/c/**'
               - 'private_set_intersection/cpp/**'
               - 'private_set_intersection/proto/**'
               - 'private_set_intersection/BUILD'
@@ -70,33 +66,12 @@ jobs:
               - '.bazelversion'
               - 'MODULE.bazel'
               - 'MODULE.bazel.lock'
-            go:
-              - 'private_set_intersection/go/**'
-              - '.bazelrc'
-              - '.bazelversion'
-              - 'MODULE.bazel'
-              - 'MODULE.bazel.lock'
             javascript:
               - 'private_set_intersection/javascript/**'
               - '*.json'
               - '*.js'
               - '.prettier*'
               - '.eslint*'
-              - '.bazelrc'
-              - '.bazelversion'
-              - 'MODULE.bazel'
-              - 'MODULE.bazel.lock'
-            python:
-              - 'private_set_intersection/python/**'
-              - '.flake8'
-              - '.pyproject.toml'
-              - '.bazelrc'
-              - '.bazelversion'
-              - 'MODULE.bazel'
-              - 'MODULE.bazel.lock'
-            rust:
-              - 'private_set_intersection/rust/**'
-              - 'third_party/**'
               - '.bazelrc'
               - '.bazelversion'
               - 'MODULE.bazel'
@@ -144,91 +119,3 @@ jobs:
       - name: Run tests nix
         timeout-minutes: 60
         run: .github/workflows/scripts/run_tests_js.sh
-
-  Python:
-    needs: changes
-    if: ${{ needs.changes.outputs.core == 'true' || needs.changes.outputs.python == 'true' }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os:
-          [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
-          # Bazel uses hermetic python, these are just placeholders
-        python-version: ['3_10', '3_11', '3_12', '3_13']
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
-        with:
-          bazelisk-cache: true
-          disk-cache: py-a-${{ github.workflow }}
-          repository-cache: true
-      # configuring python for bazel abi and platform repo rules
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version: '3.13'
-      - name: Python deps
-        run: |
-          python -m pip install --upgrade pip
-          pip install --upgrade packaging
-      - name: Run tests nix
-        timeout-minutes: 30
-        run: bazel test --test_output=all //private_set_intersection/python:test_${{ matrix.python-version }}
-
-  Go:
-    needs: changes
-    if: ${{ needs.changes.outputs.core == 'true' || needs.changes.outputs.go == 'true' }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-        golang-version: ['1.23']
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
-        with:
-          bazelisk-cache: true
-          disk-cache: go-a-${{ github.workflow }}
-          repository-cache: true
-      - name: Set up Golang ${{ matrix.golang-version }}
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        with:
-          go-version: ${{ matrix.golang-version }}
-        id: go
-      - name: Install Go dependencies
-        run: go install golang.org/x/lint/golint@latest
-      - name: Run tests nix
-        timeout-minutes: 30
-        run: .github/workflows/scripts/run_tests_go.sh
-      - name: Go linters
-        run: .github/workflows/scripts/lint_go.sh
-
-  Rust:
-    needs: changes
-    if: ${{ needs.changes.outputs.core == 'true' || needs.changes.outputs.rust == 'true' }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
-        with:
-          bazelisk-cache: true
-          disk-cache: rust-a-${{ github.workflow }}
-          repository-cache: true
-      - name: Install Rust
-        # dtolnay/rust-toolchain publishes no releases, so it is pinned to a
-        # master commit; a commit ref needs the toolchain named as an input.
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master 2026-10-16
-        with:
-          toolchain: stable
-      - name: Run tests nix
-        timeout-minutes: 30
-        run: .github/workflows/scripts/run_tests_rust.sh

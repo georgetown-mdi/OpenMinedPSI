@@ -59,25 +59,22 @@ const ServerConstructor = (
 
     /**
      * Creates a setup message from the server's dataset to be sent to the client.
-     * The setup message is a Bloom filter protobuf containing H(x)^s for each
-     * element x in `inputs`, where s is the server's secret key.
-     *
-     * The false-positive rate `fpr` is the probability that any query of size
-     * `numClientInputs` will result in a false positive.
+     * The setup message is a protobuf holding H(x)^s for each element x in
+     * `inputs`, sorted, where s is the server's secret key.
      *
      * @function
      * @name Server#createSetupMessage
-     * @param {Number} fpr False positive rate
-     * @param {Number} numClientInputs The number of expected client inputs
+     * @param {Number} fpr Ignored
+     * @param {Number} numClientInputs Ignored
      * @param {Array<String>} inputs The server's dataset
-     * @param {DataStructure} [dataStructure=DataStructure.gcs] The server's underlying data structure to use
+     * @param {DataStructure} [dataStructure=DataStructure.Raw] Must be DataStructure.Raw
      * @returns {ServerSetup} The ServerSetup protobuf
      */
     createSetupMessage(
       fpr: number,
       numClientInputs: number,
       inputs: readonly string[],
-      dataStructure: psi.DataStructure = DataStructure.GCS,
+      dataStructure: psi.DataStructure = DataStructure.Raw,
       sortingPermutation: number[] | undefined = undefined
     ): ServerSetup {
       if (!_instance) {

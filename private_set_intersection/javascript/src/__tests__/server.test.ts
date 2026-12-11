@@ -8,44 +8,6 @@ beforeAll(async () => {
 })
 
 describe('PSI Server', () => {
-  test('It should create a setup message (BloomFilter)', async () => {
-    const server = psi.server!.createWithNewKey()
-    const fpr = 0.01
-    const numClientElements = 10
-    const serverInputs = Array.from({ length: 100 }, (_, i) => `Element ${i}`)
-
-    const setup = server.createSetupMessage(
-      fpr,
-      numClientElements,
-      serverInputs,
-      psi.dataStructure.BloomFilter
-    )
-
-    const numHashFunctions = setup.getBloomFilter()!.getNumHashFunctions()
-    expect(numHashFunctions).toStrictEqual(10)
-    const bits = setup.getBloomFilter()!.getBits()
-    expect(bits.constructor).toStrictEqual(Uint8Array)
-  })
-
-  test('It should create a setup message (GCS)', async () => {
-    const server = psi.server!.createWithNewKey()
-    const fpr = 0.01
-    const numClientElements = 10
-    const serverInputs = Array.from({ length: 100 }, (_, i) => `Element ${i}`)
-
-    const setup = server.createSetupMessage(
-      fpr,
-      numClientElements,
-      serverInputs,
-      psi.dataStructure.GCS
-    )
-
-    const hashRange = setup.getGcs()!.getHashRange()
-    expect(hashRange).toStrictEqual(100000)
-    const bits = setup.getGcs()!.getBits()
-    expect(bits.constructor).toStrictEqual(Uint8Array)
-  })
-
   test('It should create a setup message (Raw)', async () => {
     const server = psi.server!.createWithNewKey()
     const fpr = 0.01
@@ -82,20 +44,14 @@ describe('PSI Server', () => {
     ).toThrow(ERROR_INSTANCE_DELETED)
   })
 
-  test('It should fail to create a setup message', async () => {
+  test('It should ignore fpr and numClientInputs', async () => {
     const server = psi.server!.createWithNewKey()
-    const fpr = 0.01
-    const numClientElements = Infinity
     const serverInputs = Array.from({ length: 100 }, (_, i) => `Element ${i}`)
 
-    expect(
-      server.createSetupMessage.bind(
-        server,
-        fpr,
-        numClientElements,
-        serverInputs
-      )
-    ).toThrow()
+    const setup = server.createSetupMessage(0.01, 10, serverInputs)
+    const other = server.createSetupMessage(0.5, Infinity, serverInputs)
+
+    expect(other.serializeBinary()).toStrictEqual(setup.serializeBinary())
   })
 
   test("It should throw the engine's message when it refuses a request", async () => {

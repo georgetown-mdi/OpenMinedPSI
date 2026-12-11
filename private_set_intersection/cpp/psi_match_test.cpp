@@ -314,10 +314,10 @@ TEST_F(PsiMatchTest, RefusesASetupThatIsNotStrictlyAscending) {
 TEST_F(PsiMatchTest, RefusesAWrongTag) {
   SetUpParties(true);
   // A GCS setup: field 2 in place of `raw`.
-  PSI_ASSERT_OK_AND_ASSIGN(
-      auto gcs,
-      server_->CreateSetupMessage(0.01, 10, std::vector<std::string>{"a", "b"},
-                                  DataStructure::Gcs));
+  psi_proto::ServerSetup gcs;
+  gcs.mutable_gcs()->set_div(1);
+  gcs.mutable_gcs()->set_hash_range(100);
+  gcs.mutable_gcs()->set_bits("bits");
   absl::Status status = SetupStatus(gcs.SerializeAsString());
   EXPECT_EQ(status.code(), absl::StatusCode::kInvalidArgument);
   // An unknown field inside `raw`.

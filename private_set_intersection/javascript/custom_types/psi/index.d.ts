@@ -116,8 +116,6 @@ declare module 'psi_*' {
 
   export type DataStructure = {
     readonly Raw: any
-    readonly GCS: any
-    readonly BloomFilter: any
   }
 
   export type Library = {

@@ -62,22 +62,14 @@ TEST_F(PsiServerTest, TestCorrectnessIntersection) {
   PSI_ASSERT_OK_AND_ASSIGN(
       auto server_setup,
       server_->CreateSetupMessage(fpr, num_client_elements, server_elements));
-  PSI_ASSERT_OK_AND_ASSIGN(
-      auto server_setup2,
-      server_->CreateSetupMessage(fpr, num_client_elements, server_elements,
-                                  DataStructure::BloomFilter));
 
   // Create Client request.
   PSI_ASSERT_OK_AND_ASSIGN(auto client_request,
-                           client->CreateRequest(client_elements));
-  PSI_ASSERT_OK_AND_ASSIGN(auto client_request2,
                            client->CreateRequest(client_elements));
 
   // Create Server response.
   PSI_ASSERT_OK_AND_ASSIGN(auto server_response,
                            server_->ProcessRequest(client_request));
-  PSI_ASSERT_OK_AND_ASSIGN(auto server_response2,
-                           server_->ProcessRequest(client_request2));
 
   // Compute intersection.
   PSI_ASSERT_OK_AND_ASSIGN(
@@ -85,21 +77,25 @@ TEST_F(PsiServerTest, TestCorrectnessIntersection) {
       client->GetIntersection(server_setup, server_response));
   absl::flat_hash_set<int64_t> intersection_set(intersection.begin(),
                                                 intersection.end());
-  PSI_ASSERT_OK_AND_ASSIGN(
-      std::vector<int64_t> intersection2,
-      client->GetIntersection(server_setup2, server_response2));
-  absl::flat_hash_set<int64_t> intersection_set2(intersection2.begin(),
-                                                 intersection2.end());
 
   // Test if all even elements are present.
   for (int i = 0; i < num_client_elements; i++) {
     if (i % 2) {
       EXPECT_FALSE(intersection_set.contains(i));
-      EXPECT_FALSE(intersection_set2.contains(i));
     } else {
       EXPECT_TRUE(intersection_set.contains(i));
-      EXPECT_TRUE(intersection_set2.contains(i));
     }
+  }
+}
+
+TEST_F(PsiServerTest, RefusesADataStructureThatIsNotRaw) {
+  SetUp(true);
+  const std::vector<std::string> server_elements = {"a", "b", "c"};
+  for (int32_t ds : {1, 2, -1}) {
+    EXPECT_THAT(server_->CreateSetupMessage(0.01, 10, server_elements,
+                                            static_cast<DataStructure>(ds)),
+                StatusIs(absl::StatusCode::kInvalidArgument,
+                         "only the Raw data structure is supported"));
   }
 }
 
@@ -201,9 +197,8 @@ TEST_F(PsiServerTest, TestCreatingFromKey) {
       server->CreateSetupMessage(fpr, num_client_elements, server_elements));
 
   // Both setup messages should be the same
-  EXPECT_EQ(server_setup.gcs().div(), server_setup1.gcs().div());
-  EXPECT_EQ(server_setup.gcs().hash_range(), server_setup1.gcs().hash_range());
-  EXPECT_EQ(server_setup.gcs().bits(), server_setup1.gcs().bits());
+  EXPECT_EQ(server_setup.SerializeAsString(),
+            server_setup1.SerializeAsString());
 
   // Create a 31-byte key that should be equivalent to a 32-byte null-inserted
   // key.
@@ -222,9 +217,8 @@ TEST_F(PsiServerTest, TestCreatingFromKey) {
   PSI_ASSERT_OK_AND_ASSIGN(
       auto server_setup3,
       server3->CreateSetupMessage(fpr, num_client_elements, server_elements));
-  EXPECT_EQ(server_setup2.gcs().div(), server_setup3.gcs().div());
-  EXPECT_EQ(server_setup2.gcs().hash_range(), server_setup3.gcs().hash_range());
-  EXPECT_EQ(server_setup2.gcs().bits(), server_setup3.gcs().bits());
+  EXPECT_EQ(server_setup2.SerializeAsString(),
+            server_setup3.SerializeAsString());
 }
 
 TEST_F(PsiServerTest, FailIfRevealIntersectionDoesntMatch) {

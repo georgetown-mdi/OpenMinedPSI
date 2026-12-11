@@ -6,8 +6,7 @@
 
 # PSI
 
-Private Set Intersection protocol based on ECDH and Golomb Compressed Sets or
-Bloom Filters.
+Private Set Intersection protocol based on ECDH.
 
 ## Protocol
 
@@ -22,8 +21,8 @@ The protocol proceeds as follows:
 
 The server encrypts all its elements `x` under a commutative encryption scheme,
 computing `H(x)^s` where `s` is its secret key. The encrypted elements are then
-inserted into a container and sent to the client in the form of a serialized
-protobuf and resembles* the following:
+sorted and sent to the client in the form of a serialized protobuf that
+resembles the following:
 
 ```
 [ H(x_1)^(s), H(x_2)^(s), ... , H(x_n)^(s) ]
@@ -47,7 +46,7 @@ serialized protobuf and resembles* the following:
 For each encrypted element `H(x)^c` received from the client, the server
 encrypts it again under the commutative encryption scheme with its secret key
 `s`, computing `(H(x)^c)^s = H(x)^(cs)`. The result is sent back to the client
-in a serialized protobuf and resembles* the following:
+in a serialized protobuf and resembles the following:
 
 ```
 [ H(x_1)^(cs), H(x_2)^(cs), ... , H(x_n)^(cs) ]
@@ -57,20 +56,9 @@ in a serialized protobuf and resembles* the following:
 
 The client decrypts each element received from the server's response using its
 secret key `c`, computing `(H(x)^(cs))^(1/c) = H(x)^s`. It then checks whether
-each decrypted element is present in the container received from the server, and
-reports the number of matches as the intersection size.
-
-It's worth noting that the protocol has several variants, some of which
-introduce a small false-positive rate, while others do not generate false
-positives. This behavior is selective, and the false-positive rate can be tuned.
-The selection has implications on communication costs as well.
-
-__NOTE resembles*__: The protocol has configurable **containers**. Golomb
-Compressed Sets (`Gcs`) is the default container but it can be overridden to be
-`BloomFilter` or `Raw` encrypted strings. `Gcs` and `BloomFilter` will have
-false positives whereas `Raw` will not. Using `Raw` increases the communication
-cost as it is sending raw strings over the wire while the other two options
-drastically reduce the cost at the price of having false positives.
+each decrypted element is present in the setup received from the server, and
+reports the number of matches as the intersection size. The setup holds every
+encrypted server element, so the result has no false positives.
 
 ## Security
 
@@ -105,18 +93,6 @@ See the [C++ README.md](private_set_intersection/cpp/README.md)
 
 See the [JavaScript README.md](private_set_intersection/javascript/README.md)
 
-### Go
-
-See the [Go README.md](private_set_intersection/go/README.md)
-
-### Python
-
-See the [Python README.md](private_set_intersection/python/README.md)
-
-### Rust
-
-See the [Rust README.md](private_set_intersection/rust/README.md)
-
 ## Usage
 
 A full description of the protocol can be found in the documentation of the
@@ -146,13 +122,13 @@ See [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 # Fork info
 
-Contains a Docker file with the build environment and some modifications to the
-C++/JavaScript build that allow more ways to work with the raw datastructure.
+This fork holds only the C++ engine and its JavaScript bindings (WebAssembly
+and the native addon), with the raw setup alone, and a Docker file with the
+build environment. It no longer tracks upstream OpenMined/PSI.
 
 Report a vulnerability as [SECURITY.md](SECURITY.md) sets out.
 [DEPENDENCY_PINS.md](DEPENDENCY_PINS.md) lists every pinned build input with
-its update route, and the route for taking upstream OpenMined/PSI changes,
-checked at each fork release.
+its update route, and how an upstream OpenMined/PSI fix is taken.
 
 ```sh
 docker build -t openminedpsi-build .

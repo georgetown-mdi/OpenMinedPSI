@@ -23,7 +23,8 @@
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "private_join_and_compute/crypto/ec_commutative_cipher.h"
-#include "private_set_intersection/cpp/datastructure/gcs.h"
+#include "private_set_intersection/cpp/datastructure/raw.h"
+#include "private_set_intersection/proto/psi.pb.h"
 #include "util/status_matchers.h"
 
 namespace private_set_intersection {
@@ -42,7 +43,6 @@ class PsiClientTest : public ::testing::Test {
   }
 
   void CreateDummySetupMessage(absl::Span<const std::string> server_elements,
-                               double fpr,
                                psi_proto::ServerSetup* server_setup) {
     auto num_server_elements = static_cast<int64_t>(server_elements.size());
     std::vector<std::string> elements;
@@ -54,12 +54,8 @@ class PsiClientTest : public ::testing::Test {
       elements.push_back(encrypted_element);
     }
 
-    // Insert server elements into GCS.
-    PSI_ASSERT_OK_AND_ASSIGN(
-        auto gcs,
-        GCS::Create(fpr, (int64_t)elements.size(),
-                    absl::MakeConstSpan(&elements[0], elements.size())));
-    *server_setup = gcs->ToProtobuf();
+    PSI_ASSERT_OK_AND_ASSIGN(auto raw, Raw::Create(std::move(elements)));
+    *server_setup = raw->ToProtobuf();
   }
 
   void CreateDummyResponse(const psi_proto::Request& client_request,
@@ -151,7 +147,6 @@ TEST_F(PsiClientTest, TestCreatingFromKey) {
 TEST_F(PsiClientTest, TestCorrectnessIntersection) {
   SetUp(true);
   int num_client_elements = 1000, num_server_elements = 10000;
-  double fpr = 1e-12;
   std::vector<std::string> client_elements(num_client_elements);
   std::vector<std::string> server_elements(num_server_elements);
 
@@ -164,8 +159,7 @@ TEST_F(PsiClientTest, TestCorrectnessIntersection) {
     server_elements[i] = absl::StrCat("Element ", 2 * i);
   }
   psi_proto::ServerSetup server_setup;
-  CreateDummySetupMessage(server_elements, fpr / num_client_elements,
-                          &server_setup);
+  CreateDummySetupMessage(server_elements, &server_setup);
 
   // Compute client request.
   PSI_ASSERT_OK_AND_ASSIGN(psi_proto::Request client_request,
@@ -194,7 +188,6 @@ TEST_F(PsiClientTest, TestCorrectnessIntersection) {
 TEST_F(PsiClientTest, TestCorrectnessIntersectionSize) {
   SetUp(false);
   int num_client_elements = 1000, num_server_elements = 10000;
-  double fpr = 0.01;
   std::vector<std::string> client_elements(num_client_elements);
   std::vector<std::string> server_elements(num_server_elements);
 
@@ -207,8 +200,7 @@ TEST_F(PsiClientTest, TestCorrectnessIntersectionSize) {
     server_elements[i] = absl::StrCat("Element ", 2 * i);
   }
   psi_proto::ServerSetup server_setup;
-  CreateDummySetupMessage(server_elements, fpr / num_client_elements,
-                          &server_setup);
+  CreateDummySetupMessage(server_elements, &server_setup);
 
   // Compute client request.
   PSI_ASSERT_OK_AND_ASSIGN(psi_proto::Request client_request,
@@ -222,10 +214,33 @@ TEST_F(PsiClientTest, TestCorrectnessIntersectionSize) {
       int64_t intersection_size,
       client_->GetIntersectionSize(server_setup, server_response));
 
-  // Test if size is approximately as expected (up to 10%).
-  EXPECT_GE(intersection_size, num_client_elements / 2);
-  EXPECT_LE((double)intersection_size,
-            ceil(((double)num_client_elements / 2.0) * 1.1));
+  EXPECT_EQ(intersection_size, num_client_elements / 2);
+}
+
+TEST_F(PsiClientTest, RefusesASetupThatIsNotRaw) {
+  SetUp(true);
+  std::vector<std::string> elements = {"a", "b", "c"};
+  PSI_ASSERT_OK_AND_ASSIGN(psi_proto::Request client_request,
+                           client_->CreateRequest(elements));
+  psi_proto::Response server_response;
+  CreateDummyResponse(client_request, &server_response);
+
+  psi_proto::ServerSetup gcs;
+  gcs.mutable_gcs()->set_div(1);
+  gcs.mutable_gcs()->set_hash_range(100);
+  gcs.mutable_gcs()->set_bits("bits");
+  psi_proto::ServerSetup bloom_filter;
+  bloom_filter.mutable_bloom_filter()->set_num_hash_functions(1);
+  bloom_filter.mutable_bloom_filter()->set_bits("bits");
+  psi_proto::ServerSetup unset;
+
+  for (const psi_proto::ServerSetup* setup : {&gcs, &bloom_filter, &unset}) {
+    const auto refused = StatusIs(absl::StatusCode::kInvalidArgument,
+                                  "server setup is not a Raw data structure");
+    EXPECT_THAT(client_->GetIntersection(*setup, server_response), refused);
+    EXPECT_THAT(client_->GetIntersectionSize(*setup, server_response), refused);
+    EXPECT_THAT(client_->GetAssociationTable(*setup, server_response), refused);
+  }
 }
 
 TEST_F(PsiClientTest, FailIfRevealIntersectionDoesntMatch) {

@@ -1,6 +1,6 @@
 # PSI - C++
 
-Private Set Intersection protocol based on ECDH, Bloom Filters, and Golomb Compressed Sets.
+Private Set Intersection protocol based on ECDH.
 
 ## Build and test
 

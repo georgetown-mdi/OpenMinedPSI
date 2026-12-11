@@ -23,8 +23,6 @@
 #include "absl/strings/str_cat.h"
 #include "openssl/mem.h"
 #include "openssl/obj_mac.h"
-#include "private_set_intersection/cpp/datastructure/bloom_filter.h"
-#include "private_set_intersection/cpp/datastructure/gcs.h"
 #include "private_set_intersection/cpp/datastructure/raw.h"
 #include "private_set_intersection/cpp/parallel_ec.h"
 #include "private_set_intersection/cpp/progress.h"
@@ -239,27 +237,8 @@ StatusOr<std::vector<int64_t>> PsiClient::ProcessResponse(
   }
 #endif
 
-  switch (server_setup.data_structure_case()) {
-    case psi_proto::ServerSetup::DataStructureCase::kRaw: {
-      // Decode raw from the server setup.
-      ASSIGN_OR_RETURN(auto container, Raw::CreateFromProtobuf(server_setup));
-      return container->Intersect(absl::MakeConstSpan(decrypted));
-    }
-    case psi_proto::ServerSetup::DataStructureCase::kGcs: {
-      // Decode GCS from the server setup.
-      ASSIGN_OR_RETURN(auto container, GCS::CreateFromProtobuf(server_setup));
-      return container->Intersect(absl::MakeConstSpan(decrypted));
-    }
-    case psi_proto::ServerSetup::DataStructureCase::kBloomFilter: {
-      // Decode Bloom Filter from the server setup.
-      ASSIGN_OR_RETURN(auto container,
-                       BloomFilter::CreateFromProtobuf(server_setup));
-      return container->Intersect(absl::MakeConstSpan(decrypted));
-    }
-    default: {
-      return absl::InvalidArgumentError("Impossible");
-    }
-  }
+  ASSIGN_OR_RETURN(auto container, Raw::CreateFromProtobuf(server_setup));
+  return container->Intersect(absl::MakeConstSpan(decrypted));
 }
 
 /**
@@ -308,22 +287,8 @@ PsiClient::ProcessResponseForAssociationTable(
   }
 #endif
 
-  switch (server_setup.data_structure_case()) {
-    case psi_proto::ServerSetup::DataStructureCase::kRaw: {
-      // Decode raw from the server setup.
-      ASSIGN_OR_RETURN(auto container, Raw::CreateFromProtobuf(server_setup));
-      return container->GetAssociationTable(decrypted);
-    }
-    case psi_proto::ServerSetup::DataStructureCase::kGcs:
-      return absl::InvalidArgumentError(
-          "associative table can only be computed for Raw data structure");
-    case psi_proto::ServerSetup::DataStructureCase::kBloomFilter:
-      return absl::InvalidArgumentError(
-          "associative table can only be computed for Raw data structure");
-    default: {
-      return absl::InvalidArgumentError("Impossible");
-    }
-  }
+  ASSIGN_OR_RETURN(auto container, Raw::CreateFromProtobuf(server_setup));
+  return container->GetAssociationTable(decrypted);
 }
 
 StatusOr<std::unique_ptr<PsiMatch>> PsiClient::CreateMatch() const {
