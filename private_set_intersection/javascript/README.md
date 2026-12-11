@@ -7,10 +7,9 @@
 # PSI - JavaScript
 
 Private Set Intersection protocol based on ECDH. The goal of this library is to
-allow a server to compute and
-return the intersection or intersection size (cardinality) from a set on the
-server and a set from a client without the server learning anything about the
-client's set.
+allow a server to compute and return the intersection or intersection size
+(cardinality) from a set on the server and a set from a client without the
+server learning anything about the client's set.
 
 - 💾 Low memory footprint
 - 🚀 Fastest implementation using WebAssembly
