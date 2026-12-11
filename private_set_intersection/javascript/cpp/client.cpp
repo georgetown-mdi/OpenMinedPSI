@@ -166,6 +166,7 @@ EMSCRIPTEN_BINDINGS(PSI_Client) {
                                      const emscripten::val& progress_ptr) {
                   std::vector<std::string> string_vector;
                   const std::size_t l = byte_array["length"].as<std::size_t>();
+                  PSI_MEM_SET(kInputStrings);
                   string_vector.reserve(l);
 
                   for (std::size_t i = 0; i < l; ++i) {
@@ -175,11 +176,13 @@ EMSCRIPTEN_BINDINGS(PSI_Client) {
                   StatusOr<psi_proto::Request> request;
                   auto status = self.CreateRequest(
                       string_vector, ProgressPointer(progress_ptr));
+                  PSI_MEM_SET(kResultCopy);
                   if (status.ok()) {
                     request = *status;
                   } else {
                     request = status.status();
                   }
+                  PSI_MEM_SET(kSerializeCopy);
                   return ToSerializedJSObject(request);
                 }))
       .function(
@@ -190,6 +193,7 @@ EMSCRIPTEN_BINDINGS(PSI_Client) {
                                const emscripten::val& progress_ptr) {
             const std::size_t server_setup_length =
                 server_setup_array["length"].as<std::size_t>();
+            PSI_MEM_SET(kInputCopy);
             std::string server_setup_string(server_setup_length, '\0');
             for (std::size_t i = 0; i < server_setup_length; i++) {
               server_setup_string[i] = server_setup_array[i].as<std::uint8_t>();
@@ -203,6 +207,7 @@ EMSCRIPTEN_BINDINGS(PSI_Client) {
                   server_response_array[i].as<std::uint8_t>();
             }
 
+            PSI_MEM_SET(kParse);
             psi_proto::ServerSetup server_setup;
             server_setup.ParseFromString(server_setup_string);
             psi_proto::Response server_response;
@@ -213,6 +218,7 @@ EMSCRIPTEN_BINDINGS(PSI_Client) {
             StatusOr<emscripten::val> result;
             const auto status = self.GetIntersection(
                 server_setup, server_response, ProgressPointer(progress_ptr));
+            PSI_MEM_SET(kOutputConvert);
             if (status.ok()) {
               // Convert int64_t to int32_t for JS
               const std::vector<std::int64_t> unsupported_result = *status;

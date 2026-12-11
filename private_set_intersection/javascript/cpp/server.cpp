@@ -73,6 +73,7 @@ EMSCRIPTEN_BINDINGS(PSI_Server) {
                                const emscripten::val &progress_ptr) {
             std::vector<std::string> string_vector;
             const std::size_t l = byte_array["length"].as<std::size_t>();
+            PSI_MEM_SET(kInputStrings);
             string_vector.reserve(l);
 
             for (std::size_t i = 0; i < l; ++i) {
@@ -83,18 +84,22 @@ EMSCRIPTEN_BINDINGS(PSI_Server) {
             std::unique_ptr<std::vector<std::size_t>> sorting_permutation(
                 nullptr);
             if (ds == DataStructure::Raw) {
+              PSI_MEM_SET(kPermutation);
               sorting_permutation = std::unique_ptr<std::vector<std::size_t>>(
                   new std::vector<std::size_t>(l));
             }
             const auto status = self.CreateSetupMessage(
                 fpr, num_client_inputs, string_vector, ds,
                 sorting_permutation.get(), ProgressPointer(progress_ptr));
+            PSI_MEM_SET(kResultCopy);
             if (status.ok()) {
               server_setup = *status;
             } else {
               server_setup = status.status();
             }
+            PSI_MEM_SET(kSerializeCopy);
             auto result = ToSerializedJSObject(server_setup);
+            PSI_MEM_SET(kOutputConvert);
             if (include_sorting_permutation && ds == DataStructure::Raw) {
               std::vector<int32_t> sorting_permutation_int(
                   sorting_permutation->begin(), sorting_permutation->end());
@@ -110,6 +115,7 @@ EMSCRIPTEN_BINDINGS(PSI_Server) {
                                      const emscripten::val &byte_array,
                                      const emscripten::val &progress_ptr) {
                   const std::size_t l = byte_array["length"].as<std::size_t>();
+                  PSI_MEM_SET(kInputCopy);
                   std::string byte_string(l, '\0');
 
                   for (std::size_t i = 0; i < l; i++) {
@@ -117,16 +123,19 @@ EMSCRIPTEN_BINDINGS(PSI_Server) {
                   }
 
                   psi_proto::Request client_request;
+                  PSI_MEM_SET(kParse);
                   client_request.ParseFromString(byte_string);
 
                   StatusOr<psi_proto::Response> response;
                   const auto status = self.ProcessRequest(
                       client_request, ProgressPointer(progress_ptr));
+                  PSI_MEM_SET(kResultCopy);
                   if (status.ok()) {
                     response = *status;
                   } else {
                     response = status.status();
                   }
+                  PSI_MEM_SET(kSerializeCopy);
                   return ToSerializedJSObject(response);
                 }))
       .function(

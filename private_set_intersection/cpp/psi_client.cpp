@@ -26,6 +26,7 @@
 #include "private_set_intersection/cpp/datastructure/raw.h"
 #include "private_set_intersection/cpp/parallel_ec.h"
 #include "private_set_intersection/cpp/progress.h"
+#include "private_set_intersection/cpp/util/mem_tag.h"
 #include "private_set_intersection/proto/psi.pb.h"
 
 namespace private_set_intersection {
@@ -97,6 +98,7 @@ StatusOr<psi_proto::Request> PsiClient::CreateRequest(
     return status;
   }
 #else
+  PSI_MEM_SET(kEncrypt);
   encrypted_inputs.resize(input_size);
   ProgressCounter counter(progress);
   for (int64_t i = 0; i < input_size; i++) {
@@ -106,6 +108,7 @@ StatusOr<psi_proto::Request> PsiClient::CreateRequest(
 #endif
 
   // Create a request protobuf
+  PSI_MEM_SET(kRequestProto);
   psi_proto::Request request;
 
   // Set the reveal flag
@@ -137,6 +140,7 @@ StatusOr<std::vector<int64_t>> PsiClient::GetIntersection(
   }
   ASSIGN_OR_RETURN(std::vector<int64_t> intersection,
                    ProcessResponse(server_setup, server_response, progress));
+  PSI_MEM_SET(kAfter);
   intersection.shrink_to_fit();
   return intersection;
 }
@@ -213,6 +217,7 @@ StatusOr<std::vector<int64_t>> PsiClient::ProcessResponse(
     return status;
   }
 #else
+  PSI_MEM_SET(kDecrypt);
   const std::int64_t response_size =
       static_cast<std::int64_t>(response_array.size());
   decrypted.reserve(response_size);

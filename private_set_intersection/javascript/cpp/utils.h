@@ -7,6 +7,7 @@
 
 #include "absl/status/statusor.h"
 #include "emscripten/val.h"
+#include "private_set_intersection/cpp/util/mem_tag.h"
 
 namespace private_set_intersection {
 
@@ -69,8 +70,10 @@ template <typename T>
 emscripten::val ToSerializedJSObject(absl::StatusOr<T> statusor) {
   auto result = emscripten::val::object();
   if (statusor.ok()) {
+    PSI_MEM_SET(kSerializeCopy);
     const T protobuf = *statusor;
     const size_t size = protobuf.ByteSizeLong();
+    PSI_MEM_SET(kSerializeBytes);
     std::vector<std::uint8_t> byte_vector(size);
     protobuf.SerializeToArray(byte_vector.data(), size);
     // Return the serialized protobuf as a Uint8Array rather than a plain JS

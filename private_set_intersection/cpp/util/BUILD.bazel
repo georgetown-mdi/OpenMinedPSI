@@ -26,3 +26,11 @@ cc_library(
         "@googletest//:gtest",
     ],
 )
+
+# Bench only: owner tags for the heap-attribution WebAssembly build. Empty
+# unless PSI_MEMTRACE is defined (see mem_tag.h).
+cc_library(
+    name = "mem_tag",
+    hdrs = ["mem_tag.h"],
+    visibility = ["//visibility:public"],
+)

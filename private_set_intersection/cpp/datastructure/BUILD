@@ -115,6 +115,7 @@ cc_library(
     srcs = ["raw.cpp"],
     hdrs = ["raw.h"],
     deps = [
+        "//private_set_intersection/cpp/util:mem_tag",
         "//private_set_intersection/proto:psi_cc_proto",
         "@abseil-cpp//absl/memory",
         "@abseil-cpp//absl/status:statusor",

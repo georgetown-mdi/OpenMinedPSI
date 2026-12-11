@@ -142,6 +142,42 @@ wasm_cc_binary(
     cc_target = ":wasm_node_linear_step.js",
 )
 
+# Bench only, never shipped: the linear-step module with memtrace.cpp, which
+# attributes each allocation to the owner tag live when it was made, and
+# exposes MemTraceStart / MemTraceStop. Build it with
+#   --per_file_copt='private_set_intersection/.*@-DPSI_MEMTRACE'
+# so the PSI_MEM_SET statements record owners; built without that flag, as
+# the shipped targets are, every allocation is tagged kOther.
+# scripts/mem-profile.mjs reads it.
+cc_binary(
+    name = "wasm_node_memtrace.js",
+    srcs = [
+        "client.cpp",
+        "data_structure.cpp",
+        "memtrace.cpp",
+        "package.cpp",
+        "server.cpp",
+        "utils.h",
+    ],
+    linkopts = DEFAULT_EMSCRIPTEN_LINKOPTS + NODE_LINKOPTS + [
+        "-s MEMORY_GROWTH_LINEAR_STEP=65536",
+    ],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//private_set_intersection/cpp:commutative_cipher",
+        "//private_set_intersection/cpp:package",
+        "//private_set_intersection/cpp:psi_client",
+        "//private_set_intersection/cpp:psi_match",
+        "//private_set_intersection/cpp:psi_server",
+        "//private_set_intersection/cpp/util:mem_tag",
+    ],
+)
+
+wasm_cc_binary(
+    name = "psi_wasm_node_memtrace.js",
+    cc_target = ":wasm_node_memtrace.js",
+)
+
 # Benchmark
 cc_binary(
     name = "benchmark_wasm.js",

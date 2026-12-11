@@ -27,6 +27,7 @@
 #include "private_set_intersection/cpp/datastructure/raw.h"
 #include "private_set_intersection/cpp/parallel_ec.h"
 #include "private_set_intersection/cpp/progress.h"
+#include "private_set_intersection/cpp/util/mem_tag.h"
 #include "private_set_intersection/proto/psi.pb.h"
 
 namespace private_set_intersection {
@@ -106,6 +107,7 @@ StatusOr<psi_proto::ServerSetup> PsiServer::CreateSetupMessage(
     return status;
   }
 #else
+  PSI_MEM_SET(kEncrypt);
   encrypted.reserve(num_inputs);
   ProgressCounter counter(progress);
   for (int i = 0; i < num_inputs; i++) {
@@ -191,6 +193,7 @@ StatusOr<psi_proto::Response> PsiServer::ProcessRequest(
     response.add_encrypted_elements(std::move(element));
   }
 #else
+  PSI_MEM_SET(kResponseProto);
   ProgressCounter counter(progress);
   for (int i = 0; i < num_client_elements; i++) {
     ASSIGN_OR_RETURN(std::string encrypted,
