@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> This fork is archived and read-only. The PSI engine it held is now developed in [georgetown-mdi/alcove](https://github.com/georgetown-mdi/alcove), under [`engine/`](https://github.com/georgetown-mdi/alcove/tree/main/engine), imported from this repository's `master` at `fff8b3498f3b9db5ebf8a3d00ccd59d8f6dfa959`, and its releases are published there. This repository stays as the record of the fork's history and its pull request reviews before the import.
+
 ![om-logo](https://github.com/OpenMined/design-assets/blob/master/logos/OM/horizontal-primary-trans.png)
 
 [![CD](https://github.com/OpenMined/PSI/actions/workflows/CD.yml/badge.svg?event=release)](https://github.com/OpenMined/PSI/actions/workflows/CD.yml)
